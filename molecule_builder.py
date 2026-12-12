@@ -16,23 +16,47 @@ BONDS = {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIP
 COMMON_NAMES = {"C": "methane", "CC": "ethane", "CCC": "propane", "CCCC": "butane",
                 "CO": "methanol", "CCO": "ethanol", "CCBr": "bromoethane",
                 "CBr": "bromomethane", "CCCl": "chloroethane", "CC(=O)O": "acetic acid",
-                "c1ccccc1": "benzene"}
+                "c1ccccc1": "benzene", "CC(C)=O": "propan-2-one", "C=C(C)O": "prop-1-en-2-ol",
+                "CC[C@H](C)O": "(2S)-butan-2-ol", "CC[C@@H](C)O": "(2R)-butan-2-ol",
+                "C[C@H](Cl)[C@@H](C)Cl": "(2R,3S)-2,3-dichlorobutane",
+                "C[C@H](Cl)[C@H](C)Cl": "(2S,3S)-2,3-dichlorobutane",
+                "C[C@@H](Cl)[C@@H](C)Cl": "(2R,3R)-2,3-dichlorobutane",
+                "C/C=C/C": "(E)-but-2-ene", "C/C=C\\C": "(Z)-but-2-ene",
+                "CC=O": "ethanal", "CC=C": "propene", "C=C": "ethene", "C#C": "ethyne",
+                "CCCO": "propan-1-ol", "CC(C)O": "propan-2-ol", "CC(C)Br": "2-bromopropane"}
 
 
 def name_for(smiles):
+    molecule = Chem.MolFromSmiles(smiles)
+    if molecule is None or not molecule.GetNumAtoms():
+        return None
+    smiles = Chem.MolToSmiles(molecule)
     if smiles in COMMON_NAMES:
         return COMMON_NAMES[smiles]
     encoded = quote(smiles, safe="")
     services = [
         ("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/" + encoded +
-         "/property/IUPACName/JSON", True),
+         "/property/IUPACName,SMILES/JSON", True),
         ("https://cactus.nci.nih.gov/chemical/structure/" + encoded + "/iupac_name", False),
     ]
     for url, pubchem in services:
         try:
             with urlopen(url, timeout=5) as response:
-                name = (json.load(response)["PropertyTable"]["Properties"][0]["IUPACName"]
-                        if pubchem else response.read(1024).decode().strip())
+                if pubchem:
+                    row = json.load(response)["PropertyTable"]["Properties"][0]
+                    returned = row.get("SMILES") or row.get("IsomericSMILES")
+                    if not returned or Chem.CanonSmiles(returned) != smiles:
+                        continue
+                    name = row["IUPACName"]
+                else:
+                    name = response.read(1024).decode().strip()
+                    if not name or "<" in name:
+                        continue
+                    # A synonym for the parent compound can omit a stereocentre or isotope.
+                    check = "https://opsin.ch.cam.ac.uk/opsin/" + quote(name, safe="") + ".json"
+                    with urlopen(check, timeout=5) as parsed:
+                        if Chem.CanonSmiles(json.load(parsed)["smiles"]) != smiles:
+                            continue
                 if name and "<" not in name:
                     return name
         except (HTTPError, URLError, TimeoutError, KeyError, IndexError, ValueError):

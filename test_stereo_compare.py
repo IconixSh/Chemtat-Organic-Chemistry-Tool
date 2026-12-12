@@ -1,9 +1,26 @@
 import unittest
+from io import BytesIO
+from unittest.mock import patch
+from molecule_builder import name_for
 from stereo_compare import compare
 from route_planner import plan
 
 
 class StereoLabTests(unittest.TestCase):
+    def test_mirror_names_preserve_absolute_configuration(self):
+        result=compare(dict(a="C[C@H](O)CC",b=""))
+        self.assertEqual(name_for(result["a"]["smiles"]),"(2S)-butan-2-ol")
+        self.assertEqual(name_for(result["a"]["mirror"]),"(2R)-butan-2-ol")
+
+    def test_naming_services_must_match_stereochemistry(self):
+        responses=[
+            BytesIO(b'{"PropertyTable":{"Properties":[{"IUPACName":"2-fluorobutane","SMILES":"CCC(F)C"}]}}'),
+            BytesIO(b"2-fluorobutane"),
+            BytesIO(b'{"smiles":"CCC(F)C"}')
+        ]
+        with patch("molecule_builder.urlopen",side_effect=responses):
+            self.assertIsNone(name_for("CC[C@H](F)C"))
+
     def test_mirror_coordinates(self):
         models=compare(dict(a="C[C@H](O)CC",b=""))["models"]
         for point,reflection in zip(models["left"]["positions"],models["initial"]):

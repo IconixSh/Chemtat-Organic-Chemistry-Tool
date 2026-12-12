@@ -111,7 +111,7 @@ export default function Builder({useMolecule,sendToWorkspace,requestedDestinatio
       <button onClick={()=>apply([...actions,{anchor,other,order}])}>Connect existing atoms</button></details>}
     </fieldset>
     {error && <p role="alert">{error}</p>}
-    {mol && <><p><b>IUPAC name</b> <span role="status">{name}</span></p><p><b>SMILES</b> <code>{mol.smiles}</code></p>
+    {mol && <><p><b>IUPAC name</b> <span role="status">{name}</span></p>
       <label>Reaction<select value={reaction} onChange={e=>setReaction(e.target.value)}>
         <option>Compare pathways</option><option>SN1</option><option>SN2</option><option>E1</option><option>E2</option></select></label>
       <label>Use built molecule in<select value={destination} onChange={e=>choose(e.target.value)}>

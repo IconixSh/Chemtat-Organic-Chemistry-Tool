@@ -1,4 +1,5 @@
 "use client";
+import {MoleculeInput,MoleculeName,MoleculeNames} from "./molecule-name";
 import {useEffect,useRef,useState} from "react";
 import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
@@ -96,7 +97,7 @@ function Precedent({reactant,target}){
   }
   return <div><button type="button" disabled={busy} onClick={find}>{busy?"Checking reaction records…":"Find experimental precedent"}</button>
     {record && <p role="status">{record.message} {record.url && <a href={record.url}>Open reaction record</a>}</p>}
-    {record?.inputs && <details><summary>Recorded participants</summary><p>{record.inputs.join(" · ")}</p>{record.image && <img src={record.image} alt="Product identified in the reaction record"/>}</details>}</div>;
+    {record?.inputs && <details><summary>Recorded participants</summary><p><MoleculeNames structures={record.inputs}/></p>{record.image && <img src={record.image} alt="Product identified in the reaction record"/>}</details>}</div>;
 }
 
 function MechanismStep({step,MechanismViewer}){
@@ -125,10 +126,10 @@ function MechanismStep({step,MechanismViewer}){
 function ReactionScheme({step,onReason,expanded,reasonId}){
   const arrow=<><strong className="schemeFormula">{step.reagentFormula}</strong><b aria-hidden="true">⟶</b><small>{step.reagent}</small></>;
   return <div className="formulaScheme" aria-label="Reaction scheme">
-    <div>{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input structure "+(i+1)+": "+step.inputSmiles[i]}/><figcaption>{step.inputFormulas[i]}</figcaption></figure>)}</div>
+    <div>{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input structure "+(i+1)}/><figcaption>{step.inputFormulas[i]}</figcaption></figure>)}</div>
     {onReason?<button type="button" className="schemeArrow" aria-expanded={expanded} aria-controls={reasonId} onClick={onReason}>{arrow}<small>Why this reagent?</small></button>
       :<div className="schemeArrow">{arrow}</div>}
-    <figure><img src={step.image} alt={"Product structure: "+step.product}/><figcaption>{step.productFormula}</figcaption></figure>
+    <figure><img src={step.image} alt="Product structure"/><figcaption>{step.productFormula}</figcaption></figure>
   </div>;
 }
 
@@ -149,7 +150,7 @@ function NamedScheme({name}){
 
 function RouteStep({step,number,MechanismViewer}){
   const [showReason,setShowReason]=useState(false),[expanded,expand]=useState(number===1);
-  return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p>{step.name}</p>
+  return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><MoleculeName structure={step.product}/></p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
     {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
@@ -162,8 +163,8 @@ function RouteStep({step,number,MechanismViewer}){
     <div id={`reason-${number}`} hidden={!showReason}><strong>{step.preference??step.evidence}</strong><p>{step.rationale??step.title} {step.selectionReason} {step.reference && <a href={step.reference}>Reaction background</a>}</p></div>
     {step.hasBenzene && <Resonance/>}
     {!!step.competingProducts?.length && <section className="productComparison" aria-label="Competing alkenes">{step.competingProducts.map(p=>
-      <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt={p.smiles}/></summary>
-        <img src={p.image} alt={p.smiles}/><p>{p.rankReason}</p></details>)}</section>}
+      <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt="Competing alkene structure"/></summary>
+        <img src={p.image} alt="Competing alkene structure"/><p>{p.rankReason}</p></details>)}</section>}
     {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":"Animate step in 3D"}</button>}
     {expanded && step.animation && (step.mechanism?<MechanismStep step={step} MechanismViewer={MechanismViewer}/>:<BondAnimation step={step}/>)}
   </li>;
@@ -177,10 +178,10 @@ export default function RoutePlanner({MechanismViewer,built,build}){
   const selected=matches.find(r=>r.name===topic)??matches[0];
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
-  useEffect(()=>{if(built){change(built.slot,built.smiles);setTab("planner");}},[built]);
+  useEffect(()=>{if(built){change(built.slot,built.smiles,true);setTab("planner");}},[built]);
   const active=useRef(null);
   useEffect(()=>()=>active.current?.abort(),[]);
-  function change(key,value){setForm(prev=>({...prev,[key]:value}));setError("");setResult(null);}
+  function change(key,value,generated=false){setForm(prev=>({...prev,[key]:value,generated:{...prev.generated,[key]:generated}}));setError("");setResult(null);}
   async function submit(e){
     e.preventDefault();setBusy(true);setResult(null);setError("");
     const controller=new AbortController();active.current=controller;
@@ -206,7 +207,7 @@ export default function RoutePlanner({MechanismViewer,built,build}){
       <p>{selected.explanation}</p>
       {tab==="named" && <NamedScheme key={selected.name} name={selected.name}/>}
       {selected.start && <button type="button" onClick={()=>{
-        setForm({reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});
+        setForm({generated:{reactant:true,target:true},reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});
         setResult(null);setError("");setTab("planner");document.getElementById("planner-tab").focus();
       }}>Use in synthesis planner</button>}</>:<p role="status">No matching reactions.</p>}
   </div>
@@ -214,7 +215,7 @@ export default function RoutePlanner({MechanismViewer,built,build}){
   <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
     {[["target","Target product"],["reactant","Starting material"],["partner","Coupling partner (optional)"]].map(([key,label])=>
-      <label key={key}>{label}<input placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/><button type="button" onClick={()=>build(key)}>Build {label.toLowerCase()}</button></label>)}
+      <label key={key}>{label}<MoleculeInput generated={form.generated?.[key]} placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/><button type="button" onClick={()=>build(key)}>Build {label.toLowerCase()}</button></label>)}
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     <fieldset><legend>Reagent library</legend>
       <p>{form.reagents===undefined?"The planner can choose any modeled library condition.":"Selected reagents: "+[...form.reagents.map(id=>catalog.find(g=>g.id===id).reagent),...(form.libraryReagents??[]).map(r=>r.name)].filter(Boolean).join(", ")}</p>
@@ -224,7 +225,7 @@ export default function RoutePlanner({MechanismViewer,built,build}){
           onClick={()=>change("reagents",[...(form.reagents??[]),id])}>Use {catalog.find(g=>g.id===id).reagent}</button>)}
         {entry.donor && <button type="button" onClick={()=>{setForm({...form,reagents:form.reagents??[],libraryReagents:[...(form.libraryReagents??[]).filter(r=>r.smiles!==entry.smiles),{name:entry.name,smiles:entry.smiles}]});setResult(null);setError("");}}>Use as substitution reagent</button>}
         {entry.smiles && [["reactant","Starting material"],["target","Target product"],["partner","Coupling partner"]].map(([key,label])=>
-          <button type="button" key={key} onClick={()=>change(key,entry.smiles)}>Use as {label.toLowerCase()}</button>)}
+          <button type="button" key={key} onClick={()=>change(key,entry.smiles,true)}>Use as {label.toLowerCase()}</button>)}
       </div>}/></fieldset>
     <button className="primary">{busy?"Searching…":"Find route"}</button>
   </fieldset></form>

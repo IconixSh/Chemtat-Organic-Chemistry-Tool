@@ -1,4 +1,5 @@
 "use client";
+import {MoleculeNames,MoleculeInput,resolveName} from "./molecule-name";
 import {useEffect,useState} from "react";
 import BuilderModel from "./builder-model";
 import conditions from "../route_rules.json";
@@ -27,9 +28,9 @@ function Examples({smiles}){
     onClick={()=>{setState(null);setOpen(!open);}}>{open?"Hide":"Show"} ORD examples</button>
     {open && (!state?<small role="status">Finding recorded reactions…</small>:state.error?<p role="alert">{state.error}</p>:
       state.examples.length?<><p>Reported reactions containing this compound as an input. Inputs can include solvents and catalysts.</p>
-        <ul>{state.examples.map(ex=><li key={ex.id}><span>Inputs</span> <code>{ex.inputs.join(" + ")||"Structures unavailable"}</code>
-          <span>Products</span> <code>{ex.products.join(" + ")||"Structures unavailable"}</code>
-          <div className="recordProducts">{ex.productImages.map((src,i)=><img key={i} src={src} alt={"Recorded product "+ex.products[i]}/>)}</div>
+        <ul>{state.examples.map(ex=><li key={ex.id}><span>Inputs</span> <MoleculeNames structures={ex.inputs}/>
+          <span>Products</span> <MoleculeNames structures={ex.products}/>
+          <div className="recordProducts">{ex.productImages.map((src,i)=><img key={i} src={src} alt={"Recorded product "+(i+1)}/>)}</div>
           <a href={ex.url} target="_blank" rel="noreferrer">Open ORD record</a></li>)}</ul>
         <small>Open Reaction Database contributors · CC BY-SA 4.0</small></>:<p>No matching ORD records found.</p>)}
   </div>;
@@ -63,22 +64,25 @@ function Preview({entry,site,setSite,builder,actions}){
   </div>;
 }
 
-export default function ChemicalLibrary({builder=false,actions,initialQuery=""}){
-  const [query,setQuery]=useState(initialQuery),[mode,setMode]=useState("name"),[state,setState]=useState(null);
+export default function ChemicalLibrary({builder=false,actions,initialQuery="",initialStructure=""}){
+  const [generated,setGenerated]=useState(Boolean(initialStructure));
+  const [query,setQuery]=useState(initialStructure||initialQuery),[mode,setMode]=useState("name"),[state,setState]=useState(null);
   const [active,setActive]=useState(null),[site,setSite]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();
-    const timer=setTimeout(()=>{
-      json("/api/library?"+new URLSearchParams({q:query.trim(),mode}),{signal:controller.signal})
+    const timer=setTimeout(async()=>{
+      const term=generated?(await resolveName(query)??query):query.trim();
+      if(controller.signal.aborted)return;
+      json("/api/library?"+new URLSearchParams({q:term,mode}),{signal:controller.signal})
         .then(setState).catch(e=>{if(!controller.signal.aborted)setState({error:e.message});});
     },query?350:0);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[query,mode]);
+  },[query,mode,generated]);
   function reset(){setState(null);setActive(null);setSite(null);}
   function choose(entry){if(active!==entry){setActive(entry);setSite(null);}}
   return <div className="chemicalLibrary"><div className="chemicalFields"><label>Search chemicals
-    <input type="search" maxLength={100} value={query} placeholder={mode==="role"?"e.g. reducing agent":"e.g. ethanol or DMP"}
-      onChange={e=>{reset();setQuery(e.target.value);}}/></label>
+    <MoleculeInput generated={generated} type="search" maxLength={100} value={query} placeholder={mode==="role"?"e.g. reducing agent":"e.g. ethanol or DMP"}
+      onChange={e=>{reset();setGenerated(false);setQuery(e.target.value);}}/></label>
     <label>Search by <select value={mode} onChange={e=>{reset();setMode(e.target.value);}}>
       <option value="name">Name or synonym</option><option value="role">Chemical role</option></select></label></div>
     {state?.warnings?.map(w=><small role="status" key={w}>{w}</small>)}

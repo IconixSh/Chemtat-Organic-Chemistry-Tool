@@ -1,4 +1,5 @@
 "use client";
+import {MoleculeInput,MoleculeName,resolveName} from "./molecule-name";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import Builder from "./builder";
@@ -16,7 +17,7 @@ const AtomCamera = dynamic(() => import("./atom-camera"), {ssr:false});
 const StereoDemo = dynamic(() => import("./stereo-demo"), {ssr:false});
 const BondInspector = dynamic(() => import("./bond-inspector"), {ssr:false});
 
-const initial = {substrate:"CCBr", nucleophile:"Hydroxide", solvent:"DMSO", strength:"strong", temperature:"Normal"};
+const initial = {substrate:"CCBr",generatedSubstrate:true, nucleophile:"Hydroxide", solvent:"DMSO", strength:"strong", temperature:"Normal"};
 const options = {
   nucleophile:["Ammonia","Hydroxide","Cyanide","Chloride","Bromide","Iodide","Methanol","Ethanol","Water"],
   solvent:["Water","Methanol","Ethanol","Acetone","DMSO","Acetonitrile","Ether","Hexane"],
@@ -226,12 +227,12 @@ function Results({result}){
       <small>Structural trends compare substrates under otherwise similar conditions. Absolute rates require experimental rate constants.</small></section>}
     {result.rows.some(r=>r.productRank) && <section className="productComparison" aria-label="Product selectivity">
       {result.rows.map((r,i)=>r.productRank && <details key={r.path+r.smiles} open={r.productRank==="Predicted major"}>
-        <summary>{r.productRank} within {r.family} · {r.smiles}<img className="productThumb" src={r.image} alt="Compact product structure"/></summary><img src={r.image} alt={r.smiles}/><p>{r.rankReason}</p>
+        <summary>{r.productRank} within {r.family} · <MoleculeName structure={r.smiles}/><img className="productThumb" src={r.image} alt="Compact product structure"/></summary><img src={r.image} alt="Product structure"/><p>{r.rankReason}</p>
         <button onClick={()=>{select(i);seek(0);play(false);}}>Explore this product</button>
       </details>)}</section>}
     {new Set(result.rows.map(r=>r.smiles)).size>1 && !result.rows.some(r=>r.productRank) && <p>Several products are possible. Their major/minor order is unresolved under these conditions.</p>}
     {result.uncertainties.length>0 && <details><summary>What is uncertain for this substrate?</summary><ul>{result.uncertainties.map(note=><li key={note}>{note}</li>)}</ul></details>}
-    {row ? <><label>Predicted pathway<select value={index} onChange={e=>{select(Number(e.target.value));seek(0);play(false);showDetail(null)}}>{result.rows.map((r,i)=><option key={i} value={i}>{r.path} → {r.smiles}</option>)}</select></label>
+    {row ? <><label>Predicted pathway<select value={index} onChange={e=>{select(Number(e.target.value));seek(0);play(false);showDetail(null)}}>{result.rows.map((r,i)=><option key={i} value={i}>{r.path} → <MoleculeName structure={r.smiles}/></option>)}</select></label>
     {row.percent!=null && <>{percentButton("path","Selected pathway share",row.percent)}
       {detail==="path" && <aside className="teachingPoint" role="status"><strong>Why this pathway gets this share</strong><p>{row.explanation}</p></aside>}</>}
     <div className="toolbar"><h2>Molecular view</h2><div>{["2D","3D"].map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>{setView(v);play(false)}}>{v}</button>)}</div></div>
@@ -248,7 +249,14 @@ function Results({result}){
       </div>}
     </dialog>{!immersive && inspector}
     {caption}<small>Drag to rotate. Blue halos represent approximate cloud extent. Red lines indicate possible steric repulsion. Time is illustrative.</small></>:<>{structures}<p>{row.geometryNote || "3D coordinates are unavailable for this pathway."} Its reactant and product are shown in 2D.</p></>}
-    <footer><code>{row.smiles}</code><a href={row.image} download="product.svg">Save product image</a><a download="predictions.csv" href={"data:text/csv;charset=utf-8,"+encodeURIComponent("pathway,product_smiles,model_share_percent\n"+result.rows.map(r=>[r.path,r.smiles,r.percent].join(",")).join("\n"))}>Export CSV</a></footer></>:<p>No products predicted for these inputs.</p>}</>;
+    <footer><span><MoleculeName structure={row.smiles}/></span><a href={row.image} download="product.svg">Save product image</a><button onClick={async()=>{
+      const lines=await Promise.all(result.rows.map(async r=>{
+        const name=await resolveName(r.smiles)??"IUPAC name unavailable";
+        return [r.path,name,r.percent].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",");
+      }));
+      const link=document.createElement("a");link.download="predictions.csv";
+      link.href="data:text/csv;charset=utf-8,"+encodeURIComponent(["pathway,product_iupac_name,model_share_percent",...lines].join("\n"));link.click();
+    }}>Export CSV</button></footer></>:<p>No products predicted for these inputs.</p>}</>;
 }
 
 const isomerTopics=[{id:"stereochemistry",name:"Stereochemistry"},{id:"structural-isomerism",name:"Structural isomerism"}];
@@ -270,21 +278,21 @@ export default function Page(){
   const navigate=id=>{window.location.hash=id;};
   const isomerism=["isomerism","stereochemistry","structural-isomerism"].includes(mode);
   const [pair,setPair]=useState({a:"",b:""}),[buildSlot,setBuildSlot]=useState(null);
-  const setStructure=(k,value)=>setPair(prev=>({...prev,[k]:value}));
-  const [routeInput,setRouteInput]=useState(null),[tautomer,setTautomer]=useState(null),[searchName,setSearchName]=useState("");
+  const setStructure=(k,value,generated=false)=>setPair(prev=>({...prev,[k]:value,generated:{...prev.generated,[k]:generated}}));
+  const [routeInput,setRouteInput]=useState(null),[tautomer,setTautomer]=useState(null),[libraryQuery,setLibraryQuery]=useState({});
   const [plannerVisited,visitPlanner]=useState(false);
   useEffect(()=>{if(mode==="organic-synthesis")visitPlanner(true);},[mode]);
   function openBuilder(destination){setBuildSlot(destination);navigate("molecule-builder");}
   function sendBuilt(destination,smiles,name){
     const [workspace,slot]=destination.split(":");
     if(workspace==="organic-synthesis")setRouteInput({slot,smiles});
-    if(workspace==="stereochemistry")setStructure(slot,smiles);
+    if(workspace==="stereochemistry")setStructure(slot,smiles,true);
     if(workspace==="structural-isomerism")setTautomer(smiles);
-    if(workspace==="molecule-search")setSearchName(name && !/unavailable|looking|fetching/i.test(name)?name:smiles);
+    if(workspace==="molecule-search")setLibraryQuery(name && !/unavailable|looking|fetching/i.test(name)?{initialQuery:name}:{initialStructure:smiles});
     setBuildSlot(null);navigate(workspace);
   }
   function fromBuilder(substrate,reaction){
-    setForm({...form,substrate,reaction}); setError("");setResult(null);navigate("substitution-elimination");
+    setForm({...form,substrate,reaction,generatedSubstrate:true}); setError("");setResult(null);navigate("substitution-elimination");
   }
   async function predict(e){
     e.preventDefault();setBusy(true);setError("");setResult(null);
@@ -296,7 +304,7 @@ export default function Page(){
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"}><header className="masthead"><strong><a className="workspaceHome" href="#home">← Workspace index</a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
   <h1>{destinations.find(w=>w.id===mode)?.name}</h1>
-  {mode==="molecule-search" && <ChemicalLibrary initialQuery={searchName}/>}
+  {mode==="molecule-search" && <ChemicalLibrary {...libraryQuery}/>}
   {isomerism && <><nav className="isomerChoices" aria-label="Isomerism topics">{["stereochemistry","structural-isomerism"].map(id=><a key={id} href={"#"+id} aria-current={mode===id?"page":undefined}>{destinations.find(w=>w.id===id).name}</a>)}</nav>
     {mode==="isomerism" && <p>Compare how atoms are connected in structural isomers, or how the same connectivity can give different arrangements in space in stereoisomers.</p>}
     {mode==="structural-isomerism" && <Tautomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}
@@ -307,12 +315,12 @@ export default function Page(){
   </details>}
   {mode==="stereochemistry" && <><StereoCompare values={pair} change={setStructure} build={k=>openBuilder("stereochemistry:"+k)}/><StereoDemo/></>}
   {(mode==="organic-synthesis" || plannerVisited) && <div hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={slot=>openBuilder("organic-synthesis:"+slot)}/></div>}
-  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={fromBuilder} requestedDestination={buildSlot} sendToWorkspace={sendBuilt}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><label>Substrate <small>IUPAC name or SMILES</small><input required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value})}/></label>
+  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={fromBuilder} requestedDestination={buildSlot} sendToWorkspace={sendBuilt}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><label>Substrate <small>IUPAC name or SMILES</small><MoleculeInput generated={form.generatedSubstrate} required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value,generatedSubstrate:false})}/></label>
   <label>Reaction<select value={form.reaction||"Compare pathways"} onChange={e=>setForm({...form,reaction:e.target.value})}>{["Compare pathways","SN1","SN2","E1","E2"].map(v=><option key={v}>{v}</option>)}</select></label>
   {Object.entries(options).map(([key,values])=><label key={key}>{key==="strength"?(form.reaction?.startsWith("E")?"Base strength":"Nucleophile strength"):key==="nucleophile"&&form.reaction?.startsWith("E")?"Base":key}<select value={form[key]} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}>{key==="nucleophile" && form.nucleophileSmiles && !values.includes(form.nucleophile) && <option>{form.nucleophile}</option>}{values.map(v=><option key={v}>{v}</option>)}</select></label>)}
   <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></form>
   <section className="analysis" aria-busy={busy}><h2>{result?"Reaction analysis":"Reaction scheme"}</h2>{error?<p role="alert">{error}</p>:result?<Results result={result}/>:<><div className="scheme">
-      <figure>{bromoethane?<img src="/bromoethane.svg" alt="Bromoethane bond-line structure"/>:<code>{form.substrate||"—"}</code>}<figcaption>{bromoethane?"Bromoethane":"Substrate"}</figcaption></figure>
+      <figure>{bromoethane?<img src="/bromoethane.svg" alt="Bromoethane bond-line structure"/>:<span>{form.generatedSubstrate?<MoleculeName structure={form.substrate}/>:form.substrate||"—"}</span>}<figcaption>{bromoethane?"Bromoethane":"Substrate"}</figcaption></figure>
       <div className="reactionArrow"><span>{form.nucleophile}</span><i aria-hidden="true"/><small>{form.solvent}</small></div>
       <span className="pendingProduct">Product</span></div>
       <p role="status" className="schemeNote">{busy?"Generating structures and mechanism frames…":"Run the prediction to see products and explore the attack in 3D."}</p></>}</section></div></div></main>}</>;
