@@ -6,7 +6,7 @@ from urllib.request import urlopen
 
 from rdkit.Chem.Draw import rdMolDraw2D
 from chemistry import (Chem, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_leaving_group,
-                       elimination_products, has_benzene_ring, library_donor, model, score_substitution, products)
+                       alkene_preferences, elimination_products, has_benzene_ring, library_donor, model, score_substitution, products, substitution_rates)
 from trajectory import Trajectory
 from elimination_trajectory import EliminationTrajectory
 
@@ -57,34 +57,42 @@ def calculate(data):
     candidates = []
     uncertainties = []
     center = best_leaving_group(mol).GetNeighbors()[0]
+    rates=substitution_rates(center)
+    ring_junction=sum(b.IsInRing() for b in center.GetBonds())>=3
     carbon_neighbors = sum(n.GetAtomicNum()==6 for n in center.GetNeighbors())
     if allylic:
-        uncertainties.append("Allylic substrate: alternative resonance-site capture, SN2-prime attack and double-bond migration are outside this direct-site model.")
+        uncertainties.append("SN1 allows resonance-site capture at either allylic terminus. Regioisomer proportions and SN2-prime competition require additional evidence.")
     if center.IsInRing():
         uncertainties.append("Ring conformation affects backside access and E2 geometry. Conformer sampling cannot establish experimental selectivity.")
+    if rates["cyclopropylcarbinyl"]:
+        uncertainties.append("The cyclopropylcarbinyl ion can interconvert with rearranged ions. Only direct substitution connectivity is displayed for SN1.")
     if sum(b.GetBondType()==Chem.BondType.DOUBLE for b in mol.GetBonds()) >= 2:
         uncertainties.append("Multiple double bonds are present. Direct pathways retain spectator bonds; competing additions, isomerization and E/Z ratios are unresolved.")
     if best_leaving_group(mol).GetSymbol()=="O":
         uncertainties.append("Alcohol departure assumes activation. The model does not simulate acid-base equilibria or specify an activator.")
-    if carbon_neighbors <= 1 and not allylic and not any(n.GetIsAromatic() for n in center.GetNeighbors()):
+    if carbon_neighbors <= 1 and not rates["sn1"]:
         uncertainties.append("Formation of an unstabilized primary or methyl carbocation is unfavorable. Any SN1 candidate here is especially uncertain.")
-    unsupported_cation = carbon_neighbors <= 1 and not allylic and not any(n.GetIsAromatic() for n in center.GetNeighbors())
+    unsupported_cation = not rates["sn1"]
     illustrative_sn1 = reaction == "SN1" and unsupported_cation
     if (nuc_smiles in ("O","CO","CCO","N") or donor_index is not None and donor.GetAtomWithIdx(idx).GetFormalCharge()==0) and mechanism == "Automatic":
         uncertainties.append("Substitution shows the immediate charged adduct. A donor bearing hydrogen can subsequently lose a proton.")
     if mechanism == "Automatic":
         for product, shift, score in products(sub_smiles,nuc_smiles,rearr=True,donor_index=donor_index):
-            if unsupported_cation and not illustrative_sn1:
+            if rates["cyclopropylcarbinyl"]:
+                if shift!="no shift":continue
+            elif (unsupported_cation and not illustrative_sn1) or (carbon_neighbors<=1 and rates["sn1Trend"]=="geometry-dependent" and shift!="four-to-five ring expansion"):
                 continue
             candidates.append((product,f"SN1 via {shift}",max(1,score)))
-        if carbon_neighbors < 3:
+        if rates["sn2"]:
             for product, _, _ in products(sub_smiles,nuc_smiles,rearr=False,donor_index=donor_index):
                 candidates.append((product,"SN2 (direct)",1))
     if mechanism != "Automatic" or pred["E1/E2"] > 0:
         alkenes = elimination_products(sub_smiles)
         if not alkenes and mechanism != "Automatic":
+            if ring_junction:
+                raise ValueError("No ordinary elimination product is predicted. A double bond at this small bridged ring junction is too strained.")
             raise ValueError("Elimination requires an alkyl halide with a hydrogen on an adjacent sp3 carbon.")
-        stabilized = carbon_neighbors>=2 or allylic or any(n.GetIsAromatic() for n in center.GetNeighbors())
+        stabilized = bool(rates["sn1"])
         paths = (["E1","E2"] if stabilized else ["E2"]) if mechanism=="Automatic" else [mechanism]
         for product in alkenes:
             for path in paths:
@@ -114,6 +122,14 @@ def calculate(data):
                 track = EliminationTrajectory(mol,reagent,product,leaving,path,model,donor_index)
                 row["cameraAtoms"] = track.camera_atoms
             else:
+                if rates["cyclopropylcarbinyl"] and path.startswith("SN1"):
+                    raise ValueError("A simple localized carbocation trajectory cannot represent delocalization into the adjacent cyclopropane.")
+                if ring_junction and path.startswith("SN1"):
+                    raise ValueError("This is a possible connectivity only. The cage may prevent a planar carbocation or allow neighboring bonds to participate.")
+                if path.endswith("allylic resonance capture"):
+                    raise ValueError("Capture at the other allylic terminus shifts the double bond. The product drawing shows that change.")
+                if path.endswith("four-to-five ring expansion"):
+                    raise ValueError("A neighboring ring bond migrates and expands the four-membered ring. The drawing shows the expanded product.")
                 track = Trajectory(mol,reagent,product,leaving,path,model)
                 row["cameraAtoms"] = {"nucleophile": track.donor, "target": track.target,
                                       "leaving group": track.leaving, "reaction center": track.center}
@@ -134,8 +150,7 @@ def calculate(data):
             if path=="E2" and "anti-periplanar" in str(exc):
                 uncertainties.append(f"E2 toward {row['smiles']}: no anti-periplanar hydrogen was found in the sampled ring conformers. This candidate is excluded from scoring; this search alone cannot prove it impossible.")
                 continue
-            if path in ("E1","E2"):
-                row["geometryNote"] = str(exc) or "Could not generate this elimination geometry."
+            row["geometryNote"] = str(exc) or "Could not generate this geometry."
         if mechanism != "Automatic":
             row["percent"] = None
         rows.append(row)
@@ -147,7 +162,10 @@ def calculate(data):
         uncertainties.append("Only direct E1 elimination is enumerated. Carbocation rearrangements could produce other alkenes.")
     if any(f in families for f in ("E1","E2")):
         uncertainties.append("Alkene connectivity is modeled. Base size, conformer populations, E/Z ratios and regioisomer yields are unresolved.")
-    if mechanism == "Automatic" and not illustrative_sn1:
+    if mechanism=="Automatic" and (ring_junction or rates["cyclopropylcarbinyl"]):
+        context+=" Relative pathway shares are unresolved because ring geometry and neighboring bonds affect ionization."
+        if reaction in ("SN1","SN2"): rows=[r for r in rows if r["family"]==reaction]
+    elif mechanism == "Automatic" and not illustrative_sn1:
         elimination = [f for f in families if f in ("E1","E2")]
         raw = {f: pred[f] if f in ("SN1","SN2") else pred["E1/E2"]/len(elimination)
                for f in families}
@@ -188,7 +206,28 @@ def calculate(data):
         context = f"Direct {mechanism} candidates, shown without a yield estimate."
         if mechanism=="E1" and unsupported_cation:
             context += " Ionization at a simple primary site is unfavorable."
-    return dict(reactant=drawing(mol), scores=scores, explanations=explanations,
+    # Assign a regioselectivity trend only when the usual alkene substitution
+    # comparison applies. Ring geometry, conjugation and bulky bases can reverse it.
+    if any(r["family"] in ("E1","E2") for r in rows):
+        ranks=alkene_preferences(mol,alkenes)
+        for r in rows:
+            if r["family"]=="E1" and not unsupported_cation or r["family"]=="E2" and nuc_smiles in ("[OH-]","CC[O-]","[O-]CC") and nuc_strength=="strong":
+                if r["smiles"] in ranks:
+                    r.update(ranks[r["smiles"]])
+                    r["percent"]=None
+        if mechanism in ("E1","E2"):rows.sort(key=lambda r:r.get("productRank")=="Predicted minor")
+    sn1_rows=[r for r in rows if r["family"]=="SN1"]
+    if allylic and len(sn1_rows)>1:
+        for r in sn1_rows:r["percent"]=None
+    if (not allylic and not mol.GetRingInfo().NumRings() and not illustrative_sn1
+            and len({r["weight"] for r in sn1_rows})>1):
+        greatest=max(r["weight"] for r in sn1_rows)
+        for r in sn1_rows:
+            favored=r["weight"]==greatest
+            r["productRank"]="Predicted major" if favored else "Predicted minor"
+            r["rankReason"]=("Capture at the more stabilized modeled carbocation favors this connectivity."
+                             if favored else "This capture competes with rearrangement to a more stabilized carbocation. The balance depends on trapping and migration rates.")
+    return dict(reactant=drawing(mol), scores=scores, explanations=explanations,rates=rates,
                 uncertainties=uncertainties, context=context, rows=rows)
 
 

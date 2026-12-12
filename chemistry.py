@@ -45,11 +45,66 @@ def best_leaving_group(mol):
 
 def stability_score(atom):
     deg = sum(1 for n in atom.GetNeighbors() if n.GetSymbol()=="C")
-    score = deg
-    for n in atom.GetNeighbors():
-        if n.GetIsAromatic(): score +=2
-        if any(b.GetBondType()==Chem.BondType.DOUBLE for b in n.GetBonds()): score +=1
-    return score
+    resonant=any(n.GetIsAromatic() and n.GetAtomicNum()==6 for n in atom.GetNeighbors()) or bool(allylic_sites(atom))
+    return deg+3*resonant
+
+
+def allylic_sites(center):
+    return [(middle.GetIdx(),bond.GetOtherAtom(middle).GetIdx())
+            for middle in center.GetNeighbors() if middle.GetAtomicNum()==6
+            for bond in middle.GetBonds() if bond.GetBondType()==Chem.BondType.DOUBLE
+            and bond.GetOtherAtom(middle).GetAtomicNum()==6 and bond.GetOtherAtom(middle).GetIdx()!=center.GetIdx()]
+
+
+def adjacent_saturated_carbon_rings(center,size):
+    if center.IsInRing():
+        return []
+    mol=center.GetOwningMol()
+    neighbors={n.GetIdx() for n in center.GetNeighbors()}
+    return [ring for ring in mol.GetRingInfo().AtomRings() if len(ring)==size and neighbors.intersection(ring)
+            and all(mol.GetAtomWithIdx(i).GetAtomicNum()==6 and
+                    mol.GetAtomWithIdx(i).GetHybridization()==Chem.HybridizationType.SP3 for i in ring)]
+
+
+def substitution_rates(center):
+    neighbors=[a for a in center.GetNeighbors() if a.GetAtomicNum()==6]
+    degree=len(neighbors)
+    resonance=stability_score(center)>degree
+    sn1=(0,0,2,5)[degree]+(4 if resonance else 0)
+    sn2=(8,6,2,0)[degree]
+    branches=max((sum(n.GetAtomicNum()==6 for n in a.GetNeighbors())-1 for a in neighbors),default=0)
+    if degree and degree<3:
+        sn2=max(1,sn2+(1 if resonance else 0)-max(0,branches-1)*2-int(center.IsInRing()))
+    site=("methyl","primary","secondary","tertiary")[degree]
+    ion=f"The leaving group is on a {site} carbon. "
+    ion+=("Resonance delocalizes the developing positive charge." if resonance else
+          "Neighboring alkyl groups help stabilize the developing positive charge through hyperconjugation." if degree>=2 else
+          "A localized methyl or primary carbocation is strongly disfavored.")
+    attack=("A tertiary center blocks ordinary backside substitution." if degree==3 else
+            "Branching on the adjacent carbon crowds the backside approach." if branches>=2 else
+            "The ring constrains the backside approach." if center.IsInRing() else
+            f"The {site} site determines how much room the donor has for backside attack.")
+    if degree==1 and branches==3: sn2=1
+    expanding=bool(adjacent_saturated_carbon_rings(center,4))
+    if expanding:
+        ion+=" A neighboring cyclobutane bond can migrate during ionization, expanding the strained ring."
+        sn1=max(sn1,2)
+    cyclopropylcarbinyl=bool(adjacent_saturated_carbon_rings(center,3))
+    if cyclopropylcarbinyl:
+        ion="An adjacent cyclopropane can delocalize the developing charge through its bent bonds and assist ionization. Ring opening and rearrangement compete with direct capture."
+        sn1=max(sn1,4)
+    if sum(b.IsInRing() for b in center.GetBonds())>=3:
+        sn2=0
+        attack="The bridged or fused ring junction restricts ordinary backside attack."
+        ion+=" Ionization at a ring junction also depends on cage geometry and neighboring-bond participation."
+    if center.IsInRingSize(3):
+        sn2=0
+        sn1=0
+        attack="The three-membered ring severely constrains backside displacement at a ring carbon."
+        ion="An ordinary planar cyclopropyl carbocation is strongly disfavored."
+    return dict(sn1=sn1,sn2=sn2,ion=ion,attack=attack,cyclopropylcarbinyl=cyclopropylcarbinyl,
+                sn1Trend="geometry-dependent" if sum(b.IsInRing() for b in center.GetBonds())>=3 or expanding or cyclopropylcarbinyl else "strongly disfavored" if not sn1 else "favored" if sn1>=4 else "intermediate",
+                sn2Trend="blocked" if not sn2 else "strongly hindered" if sn2==1 else "hindered" if sn2<=3 else "least hindered" if degree==0 else "accessible")
 
 def rearrangements(mol, idx):
     atom = mol.GetAtomWithIdx(idx)
@@ -60,7 +115,7 @@ def rearrangements(mol, idx):
             continue
         donor = nbr.GetIdx()
         score = stability_score(nbr)
-        if nbr.GetNumImplicitHs() and score > curr_score:
+        if nbr.GetTotalNumHs() and score > curr_score:
             sites.append((donor, "hydride shift", score, None))
         # Moving an alkyl group costs the donor one carbon neighbour.
         if score - 1 > curr_score:
@@ -92,6 +147,7 @@ def library_donor(smiles):
         idx=next((a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()<0 or a.GetSymbol() in ("O","N")),0)
         return mol,idx
     patterns=["[O-,S-;X1;!$(*~[C,S,P]=[O,S])]","[N;X3;+0;!$(N~[C,S,P]=[O,N,S]);!$(N~[!#6])]","[O,S;X2;H1;+0;!$(*~C=[O,S])]"]
+    patterns.append("[O-;X1;$([O-]C(=O)[#6])]")
     sites=set()
     for pattern in patterns:
         sites.update(i for (i,) in mol.GetSubstructMatches(Chem.MolFromSmarts(pattern)))
@@ -124,10 +180,28 @@ def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):
         attach_candidates=[donor_index]
     targets = [(ci, "no shift", stability_score(c), None)]
     if rearr: targets = rearrangements(core,ci)
+    variants=[(target,shift,score,group,core) for target,shift,score,group in targets]
+    if rearr:
+        for ring in adjacent_saturated_carbon_rings(core.GetAtomWithIdx(ci),4):
+            for j,site in enumerate(ring):
+                if not core.GetBondBetweenAtoms(ci,site): continue
+                for group in (ring[j-1],ring[(j+1)%4]):
+                    variants.append((site,"four-to-five ring expansion",stability_score(core.GetAtomWithIdx(site)),group,core))
+        for mid,far in allylic_sites(core.GetAtomWithIdx(ci)):
+            conjugate=Chem.RWMol(core)
+            for left,right,order in [(mid,far,Chem.BondType.SINGLE),(ci,mid,Chem.BondType.DOUBLE)]:
+                bond=conjugate.GetBondBetweenAtoms(left,right)
+                bond.SetStereo(Chem.BondStereo.STEREONONE)
+                bond.SetBondType(order)
+            for i in (ci,mid,far):
+                for b in conjugate.GetAtomWithIdx(i).GetBonds():
+                    if b.GetBondDir() in (Chem.BondDir.ENDUPRIGHT,Chem.BondDir.ENDDOWNRIGHT):
+                        b.SetBondDir(Chem.BondDir.NONE)
+            variants.append((far,"allylic resonance capture",stability_score(c),None,conjugate))
 
     out=[]
-    for target_idx, shift, score, group in targets:
-        combo = Chem.CombineMols(core,nuc)
+    for target_idx, shift, score, group, fragment in variants:
+        combo = Chem.CombineMols(fragment,nuc)
         em2 = Chem.EditableMol(combo)
         if group is not None:
             em2.RemoveBond(target_idx, group)
@@ -141,6 +215,12 @@ def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):
         # oxonium adducts; anionic nucleophiles become neutral.
         donor.SetFormalCharge(donor.GetFormalCharge() + 1)
         center = prod.GetAtomWithIdx(target_idx)
+        if shift=="hydride shift":
+            if center.GetNumExplicitHs():
+                center.SetNumExplicitHs(center.GetNumExplicitHs()-1)
+            acceptor=prod.GetAtomWithIdx(ci)
+            if acceptor.GetNoImplicit():
+                acceptor.SetNumExplicitHs(acceptor.GetNumExplicitHs()+1)
         if rearr:
             prod.GetAtomWithIdx(ci).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
             center.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
@@ -151,6 +231,8 @@ def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):
                 center.InvertChirality()
         try: Chem.SanitizeMol(prod)
         except ValueError: continue
+        if shift in ("allylic resonance capture","four-to-five ring expansion") and any(Chem.MolToSmiles(p)==Chem.MolToSmiles(prod) for p,_,_ in out):
+            continue
         out.append((prod,shift,score))
     return out or []
 
@@ -171,6 +253,13 @@ def elimination_products(substrate_smiles):
             continue
         alkene = Chem.RWMol(mol)
         ai, bi = alpha.GetIdx(), beta.GetIdx()
+        # A small bridged bicyclic cage cannot accommodate a bridgehead C=C.
+        # Fused junctions and larger bridges need a separate geometry assessment.
+        junctions=[a for a in mol.GetAtoms() if sum(b.IsInRing() for b in a.GetBonds())==3]
+        if (len(junctions)==2 and not mol.GetBondBetweenAtoms(*(a.GetIdx() for a in junctions))
+                and any(a.GetIdx() in (ai,bi) for a in junctions)
+                and sum(a.IsInRing() for a in mol.GetAtoms())<=7):
+            continue
         alkene.GetBondBetweenAtoms(ai, bi).SetBondType(Chem.BondType.DOUBLE)
         for idx in (ai, bi):
             alkene.GetAtomWithIdx(idx).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
@@ -183,6 +272,21 @@ def elimination_products(substrate_smiles):
         alkene.SetIntProp("beta", bi)
         results.setdefault(Chem.MolToSmiles(alkene), alkene)
     return list(results.values())
+
+
+def alkene_preferences(mol,products):
+    """Compare substitution only for simple acyclic substrates and small-base conditions."""
+    if mol.GetRingInfo().NumRings() or any(b.GetBondType()!=Chem.BondType.SINGLE for b in mol.GetBonds()):
+        return {}
+    degrees={}
+    for product in products:
+        carbons=[mol.GetAtomWithIdx(product.GetIntProp(k)) for k in ("alpha","beta")]
+        degrees[Chem.MolToSmiles(product)]=sum(sum(n.GetAtomicNum()==6 for n in a.GetNeighbors())-1 for a in carbons)
+    if len(set(degrees.values()))<2:return {}
+    return {s:dict(productRank="Predicted major" if d==max(degrees.values()) else "Predicted minor",
+                   rankReason="This beta site gives the more substituted alkene, generally favored here." if d==max(degrees.values())
+                   else "This beta site gives a less substituted alkene, generally less stable than the competing alkene.")
+            for s,d in degrees.items()}
 
 # ------------------ Prediction ------------------
 def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal"):
@@ -199,19 +303,11 @@ def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal"):
     deg = sum(1 for n in c.GetNeighbors() if n.GetSymbol()=="C")
 
     factors = []
-    reasons = [
-        "A methyl center leaves the backside accessible for attack.",
-        "A primary center leaves the backside accessible for attack.",
-        "A secondary center permits backside attack and offers some carbocation stabilization.",
-        "A tertiary center stabilizes positive charge and blocks ordinary SN2 backside attack.",
-    ]
-    factors.append((reasons[min(deg,3)], {2:1,3:3}.get(deg,0), {0:3,1:3,2:1}.get(deg,0)))
+    rates=substitution_rates(c)
+    factors.append((rates["ion"]+" "+rates["attack"],rates["sn1"],rates["sn2"]))
     allylic = any(n.GetAtomicNum()==6 and any(
         bond.GetBondType()==Chem.BondType.DOUBLE and bond.GetOtherAtom(n).GetAtomicNum()==6
         for bond in n.GetBonds()) for n in c.GetNeighbors())
-    benzylic = any(n.GetIsAromatic() for n in c.GetNeighbors())
-    if allylic or benzylic:
-        factors.append(("Adjacent pi bonding stabilizes the carbocation by resonance.",3,1))
     if eps >= 15:
         factors.append((f"The dielectric rule for {solvent_name} favors charge separation.",
                         3 if eps>=50 else 2 if eps>=30 else 1,0))
@@ -225,8 +321,8 @@ def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal"):
         factors.append(("The selected strong nucleophile favors direct attack.",0,2))
     elif nuc_strength=="weak":
         factors.append(("The weak nucleophile setting gives the ionization pathway more weight.",1,0))
-    sn1=sum(f[1] for f in factors)
-    sn2=0 if deg==3 else sum(f[2] for f in factors)
+    sn1=sum(f[1] for f in factors) if rates["sn1"] else 0
+    sn2=sum(f[2] for f in factors) if rates["sn2"] else 0
     total=sn1+sn2 or 1
     scores={"SN1":100*sn1/total,"SN2":100*sn2/total,"E1/E2":50 if temp=="High" else 0}
     explanation=" ".join(f"{reason} (SN1 +{one}, SN2 +{two})." for reason,one,two in factors)

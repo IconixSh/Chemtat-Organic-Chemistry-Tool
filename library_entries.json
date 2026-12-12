@@ -1,4 +1,5 @@
 [
+  ["Sodium acetate","[Na+].CC(=O)[O-]",["sodium ethanoate","acetate ester synthesis","Williamson ester synthesis"],["carboxylate","nucleophile"],["acetate-alkylation","carboxylate-alkylation"]],
   ["Ethylmagnesium bromide","CC[Mg]Br",["Grignard reagent","EtMgBr"],["Grignard reagent","carbon nucleophile"],["ethyl-grignard"]],
   ["Nickel","[Ni]",["Ni","hydrogenation catalyst"],["hydrogenation catalyst"],["nickel-hydrogenation"]],
   ["Activated manganese dioxide","[Mn+4].[O-2].[O-2]",["MnO2","manganese(IV) oxide"],["oxidizing agent","oxidant"],["activated-mno2"]],
@@ -58,7 +59,7 @@
   ["Nitric acid","O[N+](=O)[O-]",[],["reaction reagent"],["arene-nitration"]],
   ["Iron","[Fe]",[],["reaction reagent"],["nitro-reduction"]],
   ["Sodium iodide","[Na+].[I-]",["NaI"],["nucleophile"],["iodide"]],
-  ["Sodium ethoxide","[Na+].CC[O-]",["NaOEt"],["nucleophile","base"],["ethoxide"]],
+  ["Sodium ethoxide","[Na+].CC[O-]",["NaOEt","Williamson ether synthesis"],["nucleophile","base"],["ethoxide"]],
   ["Hydrogen bromide","Br",["HBr","hydrobromic acid"],["hydrohalogenation reagent"],["hbr","radical-hbr"]],
   ["Hydrogen chloride","Cl",["HCl","hydrochloric acid"],["hydrohalogenation reagent"],["hcl"]],
   ["Potassium hydroxide","[K+].[OH-]",["KOH"],["base"],["ethanolic-base"]],

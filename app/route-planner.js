@@ -123,6 +123,9 @@ function RouteStep({step,number,MechanismViewer}){
     </aside></div>
     <div id={`reason-${number}`} hidden={!showReason}><strong>{step.preference??step.evidence}</strong><p>{step.rationale??step.title} {step.selectionReason} {step.reference && <a href={step.reference}>Reaction background</a>}</p></div>
     {step.hasBenzene && <Resonance/>}
+    {!!step.competingProducts?.length && <section className="productComparison" aria-label="Competing alkenes">{step.competingProducts.map(p=>
+      <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt={p.smiles}/></summary>
+        <img src={p.image} alt={p.smiles}/><p>{p.rankReason}</p></details>)}</section>}
     {step.mechanism && !full && <button disabled={loading} onClick={mechanism}>{loading?"Preparing 3D…":"Show 3D "+step.mechanism+" mechanism"}</button>}
     {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":step.mechanism?"Compare reactant and product atoms":"Animate step in 3D"}</button>}
     {expanded && <BondAnimation step={step}/>}

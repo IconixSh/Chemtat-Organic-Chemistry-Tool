@@ -215,6 +215,16 @@ function Results({result}){
     {detail && result.explanations[detail] && <aside className="teachingPoint" role="status"><strong>Why {detail} ranks here</strong><p>{result.explanations[detail]}</p></aside>}
     </>}
     <p>{result.context}</p>
+    {result.rates && <section aria-label="Substitution rate trends"><h3>Substitution rate trends</h3>
+      <p><b>SN1 · {result.rates.sn1Trend}</b> — {result.rates.ion} Rate ∝ [substrate].</p>
+      <p><b>SN2 · {result.rates.sn2Trend}</b> — {result.rates.attack} Rate ∝ [substrate][nucleophile].</p>
+      <small>Structural trends compare substrates under otherwise similar conditions. Absolute rates require experimental rate constants.</small></section>}
+    {result.rows.some(r=>r.productRank) && <section className="productComparison" aria-label="Product selectivity">
+      {result.rows.map((r,i)=>r.productRank && <details key={r.path+r.smiles} open={r.productRank==="Predicted major"}>
+        <summary>{r.productRank} within {r.family} · {r.smiles}<img className="productThumb" src={r.image} alt="Compact product structure"/></summary><img src={r.image} alt={r.smiles}/><p>{r.rankReason}</p>
+        <button onClick={()=>{select(i);seek(0);play(false);}}>Explore this product</button>
+      </details>)}</section>}
+    {new Set(result.rows.map(r=>r.smiles)).size>1 && !result.rows.some(r=>r.productRank) && <p>Several products are possible. Their major/minor order is unresolved under these conditions.</p>}
     {result.uncertainties.length>0 && <details><summary>What is uncertain for this substrate?</summary><ul>{result.uncertainties.map(note=><li key={note}>{note}</li>)}</ul></details>}
     {row ? <><label>Predicted pathway<select value={index} onChange={e=>{select(Number(e.target.value));seek(0);play(false);showDetail(null)}}>{result.rows.map((r,i)=><option key={i} value={i}>{r.path} → {r.smiles}</option>)}</select></label>
     {row.percent!=null && <>{percentButton("path","Selected pathway share",row.percent)}

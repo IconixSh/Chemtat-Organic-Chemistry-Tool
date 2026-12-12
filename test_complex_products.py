@@ -20,6 +20,36 @@ def canonical(*structures):
 
 
 class ComplexProducts(unittest.TestCase):
+    def test_structural_rates_and_ring_expansion(self):
+        from chemistry import best_leaving_group,substitution_rates
+        def rate(s):
+            mol=Chem.MolFromSmiles(s)
+            return substitution_rates(best_leaving_group(mol).GetNeighbors()[0])
+        self.assertGreater(rate("CCCBr")["sn2"],rate("CC(C)(C)CBr")["sn2"])
+        self.assertGreater(rate("CC(C)(C)Br")["sn1"],rate("CC(Br)C")["sn1"])
+        self.assertGreater(rate("C=CCBr")["sn1"],rate("CCCBr")["sn1"])
+        self.assertEqual(rate("CC(C)(C)Br")["sn2"],0)
+        self.assertIn("OC1CCCC1",structures(run("BrCC1CCC1",reaction="SN1"),"SN1"))
+        bridgehead=run("BrC12CCC(CC1)C2")
+        self.assertFalse(structures(bridgehead,"SN2") | structures(bridgehead,"E2"))
+        self.assertTrue(all(r["percent"] is None for r in bridgehead["rows"]))
+        assisted=run("BrCC1CC1",reaction="SN1")
+        self.assertEqual(structures(assisted,"SN1"),canonical("OCC1CC1"))
+        self.assertTrue(assisted["rates"]["cyclopropylcarbinyl"])
+        self.assertIsNone(assisted["rows"][0]["percent"])
+
+    def test_major_minor_and_carboxylate(self):
+        rows=run("CCC(Br)C",reaction="E2")["rows"]
+        self.assertEqual([(r["smiles"],r["productRank"]) for r in rows],[("CC=CC","Predicted major"),("C=CCC","Predicted minor")])
+        self.assertTrue(rows[1]["rankReason"])
+        from route_planner import plan
+        row,=plan(dict(reactant="CCBr",target="ethyl ethanoate",reagents=["acetate-alkylation"]))["steps"]
+        self.assertIn(row["product"],structures(run("CCBr",reaction="SN2",nucleophileSmiles=row["donor"]),"SN2"))
+        self.assertFalse(plan(dict(reactant="CC(C)(C)Br",target="CC(=O)OC(C)(C)C",reagents=["acetate-alkylation"]))["steps"])
+        propanoate,=plan(dict(reactant="CCBr",partner="[Na+].CCC(=O)[O-]",target="CCC(=O)OCC",
+                              reagents=["carboxylate-alkylation"]))["steps"]
+        self.assertEqual(propanoate["product"],Chem.CanonSmiles("CCC(=O)OCC"))
+
     def test_chiral_benzylic_center(self):
         result = run("C[C@H](Br)c1ccccc1")
         for row in result["rows"]:
@@ -39,11 +69,11 @@ class ComplexProducts(unittest.TestCase):
     def test_allylic_diene(self):
         result = run("C/C=C/[C@H](Br)CC=C")
         self.assertEqual(structures(result,"SN2"),canonical("C/C=C/[C@@H](O)CC=C"))
-        self.assertEqual(structures(result,"SN1"),canonical("C/C=C/C(O)CC=C"))
+        self.assertEqual(structures(result,"SN1"),canonical("C/C=C/C(O)CC=C","CC(O)C=CCC=C"))
         for f in ("E1","E2"):
             self.assertEqual(structures(result,f),canonical("C/C=C/C=CC=C"))
         self.assertTrue(any("resonance-site" in note for note in result["uncertainties"]))
-        self.assertTrue(all(len(r["frames"])==101 for r in result["rows"]))
+        self.assertTrue(all(len(r["frames"])==101 for r in result["rows"] if "resonance capture" not in r["path"]))
 
     def test_polyene_elimination_isomers_and_tertiary_exclusion(self):
         result = run("C/C=C/C=C/CC(C)(Br)C")

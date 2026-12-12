@@ -9,14 +9,14 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdDepictor
 from molecule_builder import COMMON_NAMES
-from chemistry import has_benzene_ring, library_donor
+from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
 # Introductory-course preference; every other modeled reagent remains searchable.
 TEXTBOOK_GROUPS=set("""
-activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base
+activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
 acid-hydration hydroboration-oxidation hbr hcl radical-hbr hydrogen nickel-hydrogenation
 borohydride nitro-reduction acid-reduction aldehyde-oxidation acylation acid-chloride
 esterification hydrolysis methyl-ester secondary-dehydration cyclohexanol-dehydration
@@ -60,7 +60,12 @@ def resolve(value):
     value=value.strip()
     compact_name="".join(value.lower().split())
     mol=resolve_structure(NAMES.get(value.lower(),NAMES.get(compact_name,value)))
-    if len(Chem.GetMolFrags(mol))!=1:
+    fragments=Chem.GetMolFrags(mol,asMols=True)
+    if len(fragments)==2:
+        organic=[f for f in fragments if f.HasSubstructMatch(Chem.MolFromSmarts("C(=O)[O-]"))]
+        if len(organic)==1 and any(Chem.MolToSmiles(f) in ("[Na+]","[K+]") for f in fragments):
+            return organic[0]
+    if len(fragments)!=1:
         raise ValueError("Enter one connected molecule per field.")
     return mol
 
@@ -314,11 +319,23 @@ def alternative_reagents(step,partner,allowed,extra):
 
 def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
     queue=deque([(start,0)]);parent={start:None}
+    retained={start:set(range(Chem.MolFromSmiles(start).GetNumAtoms()))}
     while queue:
         smi,d=queue.popleft()
         if d>=depth: continue
-        for key,group,rule,inputs,product in possible(Chem.MolFromSmiles(smi),partner,enabled,extra):
+        current=Chem.MolFromSmiles(smi)
+        for key,group,rule,inputs,product in possible(current,partner,enabled,extra):
             if key in parent: continue
+            # Carry starting-material atom indices through canonical SMILES reordering.
+            order=json.loads(product.GetProp("_smilesAtomOutputOrder"))
+            survivors=set()
+            for canonical_idx,product_idx in enumerate(order):
+                atom=product.GetAtomWithIdx(product_idx)
+                if (atom.HasProp("react_idx") and inputs[atom.GetIntProp("react_idx")] is current
+                        and atom.GetIntProp("react_atom_idx") in retained[smi]):
+                    survivors.add(canonical_idx)
+            if not survivors: continue
+            retained[key]=survivors
             parent[key]=(smi,group,rule,inputs,product)
             if key==goal:
                 steps=[]
@@ -338,6 +355,11 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                         steps[-1]["stages"]=ozone_stages(inputs[0],key)
                     else:
                         show_reagent(steps[-1]["animation"],group["id"])
+                    if group["id"]=="ethanolic-base":
+                        alkenes=elimination_products(previous)
+                        ranks=alkene_preferences(inputs[0],alkenes)
+                        steps[-1]["competingProducts"]=[dict(smiles=s,image=drawing(Chem.MolFromSmiles(s)),**rank)
+                                                         for s,rank in ranks.items()]
                     key=previous
                 return dict(steps=steps[::-1],visited=len(parent))
             if len(parent)>=MAX_VISITED:
