@@ -63,8 +63,8 @@ function Preview({entry,site,setSite,builder,actions}){
   </div>;
 }
 
-export default function ChemicalLibrary({builder=false,actions}){
-  const [query,setQuery]=useState(""),[mode,setMode]=useState("name"),[state,setState]=useState(null);
+export default function ChemicalLibrary({builder=false,actions,initialQuery=""}){
+  const [query,setQuery]=useState(initialQuery),[mode,setMode]=useState("name"),[state,setState]=useState(null);
   const [active,setActive]=useState(null),[site,setSite]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();

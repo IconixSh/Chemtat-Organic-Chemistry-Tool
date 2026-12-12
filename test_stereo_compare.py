@@ -4,6 +4,20 @@ from route_planner import plan
 
 
 class StereoLabTests(unittest.TestCase):
+    def test_mirror_coordinates(self):
+        models=compare(dict(a="C[C@H](O)CC",b=""))["models"]
+        for point,reflection in zip(models["left"]["positions"],models["initial"]):
+            self.assertEqual(reflection,[-point[0],point[1],point[2]])
+        self.assertNotEqual(models["left"]["positions"],models["right"]["positions"])
+
+    def test_conformers_and_tautomers(self):
+        models=compare(dict(a="CCCC",b="CCCC",mode="conformer"))["models"]
+        self.assertEqual(models["torsion"][0],models["left"]["positions"])
+        self.assertNotEqual(models["torsion"][0],models["torsion"][-1])
+        forms=compare(dict(a="CC(C)=O",mode="tautomers"))
+        self.assertEqual(forms["formula"],"C3H6O")
+        self.assertEqual({m["smiles"] for m in forms["forms"]},{"CC(C)=O","C=C(C)O"})
+
     def test_relationships(self):
         for a,b,description in [
             ("C[C@H](O)CC","C[C@@H](O)CC","Enantiomers"),

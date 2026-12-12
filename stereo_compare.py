@@ -4,6 +4,8 @@ from rdkit import Chem
 from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
 from route_planner import resolve
 from web_predict import drawing
+from isomer_models import spatial, tautomers
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 
 def describe(value):
@@ -33,6 +35,9 @@ def describe(value):
 
 
 def compare(data):
+    if data.get("mode")=="tautomers":
+        mol=resolve(data["a"])
+        return dict(formula=CalcMolFormula(mol),forms=[dict(smiles=Chem.MolToSmiles(m),image=drawing(m)) for m in tautomers(mol)])
     a=describe(data["a"])
     b=describe(data["b"]) if data.get("b","").strip() else None
     if b and a["graph"]!=b["graph"]:
@@ -47,10 +52,21 @@ def compare(data):
         if a["centers"] and a["mirror"]==a["smiles"]:
             reason+=" Internal symmetry also makes this molecule superimposable on its mirror image."
     elif a["mirror"]==b["smiles"]:
-        reason="Enantiomers. The structures are distinct and reflecting every tetrahedral centre of A gives B."
+        reason="Enantiomers. Reflecting A gives B. Moving or rotating one molecule leaves at least one substituent pointing in a different direction."
     else:
         reason="Diastereomers. The structures have the same connectivity and different configurations, but reflecting A does not give B."
-    return dict(a=a,b=b,reason=reason)
+        if {a["smiles"],b["smiles"]}=={"C/C=C/C","C/C=C\\C"}:
+            reason+=" In cis-but-2-ene the methyl groups lie on the same side of the double bond. In trans-but-2-ene they lie on opposite sides. Superposition cannot change that geometry."
+    result=dict(a=a,b=b,reason=reason)
+    if not a["choices"] and not (b and b["choices"]):
+        conformer=data.get("mode")=="conformer" and a["smiles"]=="CCCC" and b and b["smiles"]=="CCCC"
+        if conformer:
+            result["reason"]="Anti and gauche butane are conformers of the same stereoisomer. Rotation about the central C–C bond interconverts them."
+        try:
+            result["models"]=spatial(a,b,conformer)
+        except (RuntimeError,ValueError) as exc:
+            result["modelError"]=str(exc)
+    return result
 
 
 if __name__=="__main__":

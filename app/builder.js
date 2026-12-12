@@ -16,7 +16,10 @@ async function request(actions,lookup=false,signal){
   return data;
 }
 
-export default function Builder({useMolecule,stereoSlot,useStereo}){
+export default function Builder({useMolecule,sendToWorkspace,requestedDestination}){
+  const [chosen,choose]=useState(null);
+  useEffect(()=>choose(null),[requestedDestination]);
+  const destination=chosen??requestedDestination??"stereochemistry:a";
   const [actions,history]=useState([]),[mol,setMol]=useState(null),[anchor,select]=useState(0);
   const [item,setItem]=useState("C"),[order,setOrder]=useState(1),[other,setOther]=useState(0);
   const [busy,setBusy]=useState(true),[error,setError]=useState(""),[name,setName]=useState("");
@@ -111,6 +114,12 @@ export default function Builder({useMolecule,stereoSlot,useStereo}){
     {mol && <><p><b>IUPAC name</b> <span role="status">{name}</span></p><p><b>SMILES</b> <code>{mol.smiles}</code></p>
       <label>Reaction<select value={reaction} onChange={e=>setReaction(e.target.value)}>
         <option>Compare pathways</option><option>SN1</option><option>SN2</option><option>E1</option><option>E2</option></select></label>
-      {stereoSlot && <button disabled={busy} onClick={()=>useStereo(mol.smiles)}>Use as stereochemistry molecule {stereoSlot.toUpperCase()}</button>}<button className="primary" disabled={busy} onClick={()=>useMolecule(mol.smiles,reaction)}>Use molecule in reaction conditions</button></>}
+      <label>Use built molecule in<select value={destination} onChange={e=>choose(e.target.value)}>
+        {[["stereochemistry:a","Stereochemistry · molecule A"],["stereochemistry:b","Stereochemistry · molecule B"],
+          ["organic-synthesis:reactant","Organic synthesis · starting material"],["organic-synthesis:target","Organic synthesis · target"],
+          ["organic-synthesis:partner","Organic synthesis · coupling partner"],["structural-isomerism","Structural isomerism · tautomers"],
+          ["molecule-search","Molecule search"]].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+      <button disabled={busy} onClick={()=>{sendToWorkspace(destination,mol.smiles,name);choose(null);}}>Use built molecule</button>
+      <button className="primary" disabled={busy} onClick={()=>useMolecule(mol.smiles,reaction)}>Use molecule in reaction conditions</button></>}
   </div></div></section>;
 }

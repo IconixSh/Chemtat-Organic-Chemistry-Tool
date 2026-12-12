@@ -5,6 +5,7 @@ import Builder from "./builder";
 import RoutePlanner from "./route-planner";
 import BenzeneHome,{workspaces} from "./benzene-home";
 import ChemicalLibrary from "./chemical-library";
+import Tautomers from "./tautomers";
 import StereoCompare from "./stereo-compare";
 import Resonance from "./resonance";
 import {animateTrial} from "./approach-trial";
@@ -270,6 +271,18 @@ export default function Page(){
   const isomerism=["isomerism","stereochemistry","structural-isomerism"].includes(mode);
   const [pair,setPair]=useState({a:"",b:""}),[buildSlot,setBuildSlot]=useState(null);
   const setStructure=(k,value)=>setPair(prev=>({...prev,[k]:value}));
+  const [routeInput,setRouteInput]=useState(null),[tautomer,setTautomer]=useState(null),[searchName,setSearchName]=useState("");
+  const [plannerVisited,visitPlanner]=useState(false);
+  useEffect(()=>{if(mode==="organic-synthesis")visitPlanner(true);},[mode]);
+  function openBuilder(destination){setBuildSlot(destination);navigate("molecule-builder");}
+  function sendBuilt(destination,smiles,name){
+    const [workspace,slot]=destination.split(":");
+    if(workspace==="organic-synthesis")setRouteInput({slot,smiles});
+    if(workspace==="stereochemistry")setStructure(slot,smiles);
+    if(workspace==="structural-isomerism")setTautomer(smiles);
+    if(workspace==="molecule-search")setSearchName(name && !/unavailable|looking|fetching/i.test(name)?name:smiles);
+    setBuildSlot(null);navigate(workspace);
+  }
   function fromBuilder(substrate,reaction){
     setForm({...form,substrate,reaction}); setError("");setResult(null);navigate("substitution-elimination");
   }
@@ -283,18 +296,18 @@ export default function Page(){
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"}><header className="masthead"><strong><a className="workspaceHome" href="#home">← Workspace index</a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
   <h1>{destinations.find(w=>w.id===mode)?.name}</h1>
-  {mode==="molecule-search" && <ChemicalLibrary/>}
+  {mode==="molecule-search" && <ChemicalLibrary initialQuery={searchName}/>}
   {isomerism && <><nav className="isomerChoices" aria-label="Isomerism topics">{["stereochemistry","structural-isomerism"].map(id=><a key={id} href={"#"+id} aria-current={mode===id?"page":undefined}>{destinations.find(w=>w.id===id).name}</a>)}</nav>
     {mode==="isomerism" && <p>Compare how atoms are connected in structural isomers, or how the same connectivity can give different arrangements in space in stereoisomers.</p>}
-    {mode==="structural-isomerism" && <p>The structural isomerism workspace is planned. It will cover molecules with the same molecular formula and different connectivity.</p>}</>}
+    {mode==="structural-isomerism" && <Tautomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}
   {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>
     <ChemicalLibrary actions={entry=>entry.smiles && <div className="libraryActions"><button type="button" onClick={()=>fromBuilder(entry.smiles,"Compare pathways")}>Use as predictor substrate</button>
       <button type="button" disabled={!entry.donor} onClick={()=>{setForm({...form,nucleophile:entry.name,nucleophileSmiles:entry.smiles});setResult(null);setError("");navigate("substitution-elimination");}}>Use as nucleophile</button>
       {!entry.donor && <small>No single supported donor site in this structure.</small>}</div>}/>
   </details>}
-  {mode==="stereochemistry" && <><StereoCompare values={pair} change={setStructure} build={k=>{setBuildSlot(k);navigate("molecule-builder");}}/><StereoDemo/></>}
-  {mode==="organic-synthesis" && <RoutePlanner MechanismViewer={Results}/>}
-  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={fromBuilder} stereoSlot={buildSlot} useStereo={s=>{setStructure(buildSlot,s);setBuildSlot(null);navigate("stereochemistry");}}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><label>Substrate <small>IUPAC name or SMILES</small><input required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value})}/></label>
+  {mode==="stereochemistry" && <><StereoCompare values={pair} change={setStructure} build={k=>openBuilder("stereochemistry:"+k)}/><StereoDemo/></>}
+  {(mode==="organic-synthesis" || plannerVisited) && <div hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={slot=>openBuilder("organic-synthesis:"+slot)}/></div>}
+  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={fromBuilder} requestedDestination={buildSlot} sendToWorkspace={sendBuilt}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><label>Substrate <small>IUPAC name or SMILES</small><input required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value})}/></label>
   <label>Reaction<select value={form.reaction||"Compare pathways"} onChange={e=>setForm({...form,reaction:e.target.value})}>{["Compare pathways","SN1","SN2","E1","E2"].map(v=><option key={v}>{v}</option>)}</select></label>
   {Object.entries(options).map(([key,values])=><label key={key}>{key==="strength"?(form.reaction?.startsWith("E")?"Base strength":"Nucleophile strength"):key==="nucleophile"&&form.reaction?.startsWith("E")?"Base":key}<select value={form[key]} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}>{key==="nucleophile" && form.nucleophileSmiles && !values.includes(form.nucleophile) && <option>{form.nucleophile}</option>}{values.map(v=><option key={v}>{v}</option>)}</select></label>)}
   <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></form>

@@ -169,7 +169,7 @@ function RouteStep({step,number,MechanismViewer}){
   </li>;
 }
 
-export default function RoutePlanner({MechanismViewer}){
+export default function RoutePlanner({MechanismViewer,built,build}){
   const [tab,setTab]=useState("planner");
   const [topic,chooseTopic]=useState(""),[filter,filterTopics]=useState("");
   const matches=namedReactions.filter(r=>r.name.toLowerCase().includes(filter.trim().toLowerCase()))
@@ -177,6 +177,7 @@ export default function RoutePlanner({MechanismViewer}){
   const selected=matches.find(r=>r.name===topic)??matches[0];
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  useEffect(()=>{if(built){change(built.slot,built.smiles);setTab("planner");}},[built]);
   const active=useRef(null);
   useEffect(()=>()=>active.current?.abort(),[]);
   function change(key,value){setForm(prev=>({...prev,[key]:value}));setError("");setResult(null);}
@@ -213,7 +214,7 @@ export default function RoutePlanner({MechanismViewer}){
   <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
     {[["target","Target product"],["reactant","Starting material"],["partner","Coupling partner (optional)"]].map(([key,label])=>
-      <label key={key}>{label}<input placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/></label>)}
+      <label key={key}>{label}<input placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/><button type="button" onClick={()=>build(key)}>Build {label.toLowerCase()}</button></label>)}
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     <fieldset><legend>Reagent library</legend>
       <p>{form.reagents===undefined?"The planner can choose any modeled library condition.":"Selected reagents: "+[...form.reagents.map(id=>catalog.find(g=>g.id===id).reagent),...(form.libraryReagents??[]).map(r=>r.name)].filter(Boolean).join(", ")}</p>
