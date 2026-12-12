@@ -26,3 +26,6 @@ main.chemHome{max-width:none;margin:0;padding:0;background:#173930}
   .indexDestination span{font-size:clamp(14px,3.9vw,21px);overflow-wrap:break-word}
 }
 @media(prefers-reduced-motion:reduce){.ringEdge .innerBond{transition:none}}
+
+.thothTitle{font-family:Georgia,serif;font-style:italic;letter-spacing:-.055em;filter:drop-shadow(0 3px 2px #0a211d)}
+.indexDestination small{color:#bfd0bf;font:400 clamp(11px,1vw,15px)/1.35 system-ui,sans-serif;text-transform:none}

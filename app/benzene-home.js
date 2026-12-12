@@ -4,12 +4,11 @@ import React,{useEffect, useState} from "react";
 import "./benzene-home.css";
 
 export const workspaces = [
-  {id:"isomerism", name:"Isomerism", hint:"Explore isomer types"},
+  {id:"isomerism", name:"Isomerism", hint:"Compare connectivity and stereochemistry"},
   {id:"organic-synthesis", name:"Organic synthesis", hint:"Plan a reaction sequence"},
   {id:"molecule-builder", name:"Molecule builder", hint:"Build and inspect in 3D"},
   {id:"substitution-elimination", name:"Substitution / elimination", hint:"Compare reaction pathways"},
-  {id:"structural-isomerism", name:"Structural isomerism", hint:"Connectivity · planned"},
-  {id:"stereochemistry", name:"Stereochemistry", hint:"Shape and handedness"}
+  {id:"molecule-search", name:"Molecule search", hint:"Find compounds and explore their structures"}
 ];
 
 function Ring({width,height,phase,active,hover}){
@@ -35,6 +34,9 @@ function Ring({width,height,phase,active,hover}){
       <rect width={length} height={width} y={-width/2} rx={width/2} fill={color}/>
       <rect width={length} height={width*.55} y={-width*.38} rx={width*.22} fill={shine}/></g>});
   }
+  primitives.push({z:0,node:<text key="title" className="thothTitle" x={cx} y={cy}
+    dy=".32em" textAnchor="middle" fontSize={size*1.72} textLength={size*3.65}
+    lengthAdjust="spacingAndGlyphs" fill="url(#thothGold)">Thoth</text>});
   for(let i=0;i<6;i++){
     const c=vertex(i,1),h=vertex(i,1.77),next=vertex((i+1)%6,1);
     stick(c,next,size*.084,"#465e55","#b3c9b8","ring"+i);
@@ -47,9 +49,9 @@ function Ring({width,height,phase,active,hover}){
     }
   }
   return <svg className="ringDrawing"
-    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
+    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Thoth. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
-    <defs>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
+    <defs><linearGradient id="thothGold" x2="0" y2="1"><stop stopColor="#f2e6b4"/><stop offset=".65" stopColor="#d2be80"/><stop offset="1" stopColor="#a29366"/></linearGradient>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
       <radialGradient id={key+symbol} key={symbol} cx=".29" cy=".24" r=".79"><stop stopColor={light}/><stop offset=".48" stopColor={mid}/><stop offset="1" stopColor={dark}/></radialGradient>)}</defs>
     {workspaces.map(({id},i)=>{
       const h=vertex(i,1.77),dir=[0,4,5].includes(i)?-1:1;
@@ -96,10 +98,10 @@ export default function BenzeneHome(){
   return <main className="chemHome">
     <nav className="benzenePlate" ref={plate} aria-label="Chemistry workspaces">
       <Ring {...viewport} phase={active===null?phase:active%2} active={active} hover={hover}/>
-      {workspaces.map(({id,name},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
+      {workspaces.map(({id,name,hint},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
         data-active={active===i} onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}
         onFocus={()=>focus(i)} onBlur={()=>focus(null)}>
-        <span>{id==="stereochemistry"?<>Stereo<wbr/>chemistry</>:name}</span>
+        <span>{name}</span><small>{hint}</small>
       </a>)}
     </nav>
   </main>;

@@ -250,13 +250,16 @@ function Results({result}){
     <footer><code>{row.smiles}</code><a href={row.image} download="product.svg">Save product image</a><a download="predictions.csv" href={"data:text/csv;charset=utf-8,"+encodeURIComponent("pathway,product_smiles,model_share_percent\n"+result.rows.map(r=>[r.path,r.smiles,r.percent].join(",")).join("\n"))}>Export CSV</a></footer></>:<p>No products predicted for these inputs.</p>}</>;
 }
 
+const isomerTopics=[{id:"stereochemistry",name:"Stereochemistry"},{id:"structural-isomerism",name:"Structural isomerism"}];
+const destinations=[...workspaces,...isomerTopics];
+
 export default function Page(){
   const [form,setForm]=useState(initial),[result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [mode,setMode]=useState("home"),[visited,visit]=useState(false);
   useEffect(()=>{
     const read=()=>{
       const id=window.location.hash.slice(1);
-      const destination=workspaces.some(w=>w.id===id)?id:"home";
+      const destination=destinations.some(w=>w.id===id)?id:"home";
       setMode(destination);
       if(destination!=="home")visit(true);
     };
@@ -278,9 +281,10 @@ export default function Page(){
   }
   const bromoethane=["ccbr","bromoethane"].includes(form.substrate.trim().toLowerCase());
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"}><header className="masthead"><strong><a className="workspaceHome" href="#home">← Workspace index</a></strong>
-    <nav className="workModes" aria-label="Workspace">{workspaces.slice(0,4).map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
-  <h1>{workspaces.find(w=>w.id===mode)?.name}</h1>
-  {isomerism && <><nav className="isomerChoices" aria-label="Isomerism topics">{["stereochemistry","structural-isomerism"].map(id=><a key={id} href={"#"+id} aria-current={mode===id?"page":undefined}>{workspaces.find(w=>w.id===id).name}</a>)}</nav>
+    <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
+  <h1>{destinations.find(w=>w.id===mode)?.name}</h1>
+  {mode==="molecule-search" && <ChemicalLibrary/>}
+  {isomerism && <><nav className="isomerChoices" aria-label="Isomerism topics">{["stereochemistry","structural-isomerism"].map(id=><a key={id} href={"#"+id} aria-current={mode===id?"page":undefined}>{destinations.find(w=>w.id===id).name}</a>)}</nav>
     {mode==="isomerism" && <p>Compare how atoms are connected in structural isomers, or how the same connectivity can give different arrangements in space in stereoisomers.</p>}
     {mode==="structural-isomerism" && <p>The structural isomerism workspace is planned. It will cover molecules with the same molecular formula and different connectivity.</p>}</>}
   {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>
