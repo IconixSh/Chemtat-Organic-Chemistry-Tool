@@ -14,8 +14,25 @@ from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
+# Introductory-course preference; every other modeled reagent remains searchable.
+TEXTBOOK_GROUPS=set("""
+activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base
+acid-hydration hydroboration-oxidation hbr hcl radical-hbr hydrogen nickel-hydrogenation
+borohydride nitro-reduction acid-reduction aldehyde-oxidation acylation acid-chloride
+esterification hydrolysis methyl-ester secondary-dehydration cyclohexanol-dehydration
+grignard-formation formaldehyde-addition carbonyl-addition phenyl-addition phenyl-grignard ethyl-grignard
+grignard-carboxylation phenyl-nitrile-addition nitrile-extension nitrile-hydrolysis
+alcohol-bromination aldol-addition aldol-dehydration alkene-dibromination double-elimination
+diazotization diazo-oh diazo-cl diazo-h diazo-cn arene-nitration benzene-bromination
+arene-acylation sidechain-oxidation homocoupling amino-acid hofmann hvz haloform
+""".split())
+
+def priority(group_id):
+    if group_id=="dmp": return 2
+    return 0 if group_id in TEXTBOOK_GROUPS or group_id.startswith("library-donor-") else 1
+
 RULES = [(group, rule, AllChem.ReactionFromSmarts(rule["smarts"]))
-         for group in CATALOG for rule in group["rules"]]
+         for group in sorted(CATALOG,key=lambda g:priority(g["id"])) for rule in group["rules"]]
 REAGENT_STRUCTURES={}
 for name,smiles,_,_,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
     for group_id in groups:
@@ -268,11 +285,31 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True):
         enabled=[*enabled,key]
     if type(depth) is not int or not 1<=depth<=6: raise ValueError("Choose a maximum of one to six steps.")
     if start==goal: return dict(steps=[],message="The starting material already matches the target.",visited=1)
-    if "dmp" in enabled and len(set(enabled))>1:
-        preferred=set(enabled)-{"dmp"}
-        result=breadth_first_route(start,goal,data,partner,preferred,extra,depth)
-        if result["steps"] or not allow_dmp_fallback: return result
-    return breadth_first_route(start,goal,data,partner,set(enabled),extra,depth)
+    allowed=set(enabled)
+    for tier in sorted({priority(i) for i in allowed}):
+        if tier==2 and not allow_dmp_fallback: break
+        pool={i for i in allowed if priority(i)<=tier}
+        result=breadth_first_route(start,goal,data,partner,pool,extra,depth)
+        if result["steps"]:
+            for step in result["steps"]:
+                step["alternatives"]=alternative_reagents(step,partner,allowed,extra)
+                if len(allowed)==1:
+                    step["selectionReason"]="This was the only enabled reagent condition."
+                elif tier==0:
+                    step["selectionReason"]="This step belongs to a shortest route found using the enabled introductory reagents and selected donors."
+                else:
+                    step["selectionReason"]="The planner found this route after widening the reagent choices within your step limit."
+            return result
+    return result
+
+
+def alternative_reagents(step,partner,allowed,extra):
+    alternatives={}
+    for product,group,rule,_,_ in possible(Chem.MolFromSmiles(step["reactant"]),partner,allowed,extra):
+        name=rule.get("reagent",group["reagent"])
+        if product==step["product"] and name!=step["reagent"]:
+            alternatives.setdefault(name,dict(reagent=name,rationale=rule.get("why",group.get("why"))))
+    return list(alternatives.values())
 
 
 def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
@@ -288,6 +325,7 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                 while key!=start:
                     previous,group,rule,inputs,product=parent[key]
                     steps.append(dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
+                                      preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
                                       publication=rule.get("publication"),
                                       rationale=rule.get("why",group.get("why")),reference=group.get("reference"),
                                       name=data["target"] if key==goal else DISPLAY.get(key,key),

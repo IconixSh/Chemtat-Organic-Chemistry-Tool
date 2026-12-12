@@ -95,6 +95,7 @@ function Precedent({reactant,target}){
 }
 
 function RouteStep({step,number,MechanismViewer}){
+  const [showReason,setShowReason]=useState(false);
   const [expanded,expand]=useState(number===1),[full,setFull]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false);
   const active=useRef(null);
   useEffect(()=>()=>active.current?.abort(),[]);
@@ -113,10 +114,14 @@ function RouteStep({step,number,MechanismViewer}){
   return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><b>{step.reagent}</b> → {step.name}</p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
-    {step.rationale && <p>{step.rationale} {step.reference && <a href={step.reference}>Reaction background</a>}</p>}
     <Precedent reactant={step.reactant} target={step.product}/>
+    <div className="routeStepOptions">
     <div className="routeStructures">{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input "+(i+1)}/><figcaption>{step.inputSmiles[i]}</figcaption></figure>)}
-      <div className="routeReagentArrow"><span>{step.reagent}</span><b aria-label="yields">⟶</b></div><figure><img src={step.image} alt="Step product"/><figcaption>{step.product}</figcaption></figure></div>
+      <button type="button" className="routeReagentArrow" aria-expanded={showReason} aria-controls={`reason-${number}`} onClick={()=>setShowReason(!showReason)}><span>{step.reagent}</span><b aria-hidden="true">⟶</b><small>Why this reagent?</small></button><figure><img src={step.image} alt="Step product"/><figcaption>{step.product}</figcaption></figure></div>
+    <aside className="routeAlternatives"><strong>Alternative reagents</strong>
+      {step.alternatives?.length?step.alternatives.map(a=><details key={a.reagent}><summary>{a.reagent}</summary>{a.rationale}</details>):<p>No other enabled reagent gives this product in one modeled step.</p>}
+    </aside></div>
+    <div id={`reason-${number}`} hidden={!showReason}><strong>{step.preference??step.evidence}</strong><p>{step.rationale??step.title} {step.selectionReason} {step.reference && <a href={step.reference}>Reaction background</a>}</p></div>
     {step.hasBenzene && <Resonance/>}
     {step.mechanism && !full && <button disabled={loading} onClick={mechanism}>{loading?"Preparing 3D…":"Show 3D "+step.mechanism+" mechanism"}</button>}
     {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":step.mechanism?"Compare reactant and product atoms":"Animate step in 3D"}</button>}

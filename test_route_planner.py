@@ -10,6 +10,20 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_textbook_preference_and_step_alternatives(self):
+        step,=plan(dict(reactant="CC=C",target="CCC"))["steps"]
+        self.assertIn("nickel",step["reagent"])
+        self.assertTrue(any("palladium" in a["reagent"].lower() for a in step["alternatives"]))
+        limited,=search("CC=C","CCC",["nickel-hydrogenation"])["steps"]
+        self.assertFalse(limited["alternatives"])
+        oxidation,=plan(dict(reactant="ethanol",target="ethanal"))["steps"]
+        self.assertTrue(any("Dess" in a["reagent"] for a in oxidation["alternatives"]))
+        grignard,=search("CC=O","CCC(O)C",["ethyl-grignard"])["steps"]
+        from rdkit import Chem
+        self.assertIn(Chem.CanonSmiles("CC[Mg]Br"),grignard["inputSmiles"])
+        self.assertIn("Grignard",grignard["rationale"])
+        self.assertEqual(grignard["preference"],"Introductory textbook choice")
+
     def test_alcohol_oxidant_preferences(self):
         for start,target,reagent in [("ethanol","ethanal","distil"),("propan-2-ol","propanone","dichromate"),
                                      ("OCc1ccccc1","O=Cc1ccccc1","manganese"),("C=CCO","C=CC=O","manganese")]:
