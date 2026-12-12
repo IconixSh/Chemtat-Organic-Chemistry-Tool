@@ -122,16 +122,40 @@ function MechanismStep({step,MechanismViewer}){
   </div>;
 }
 
+function ReactionScheme({step,onReason,expanded,reasonId}){
+  const arrow=<><strong className="schemeFormula">{step.reagentFormula}</strong><b aria-hidden="true">⟶</b><small>{step.reagent}</small></>;
+  return <div className="formulaScheme" aria-label="Reaction scheme">
+    <div>{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input structure "+(i+1)+": "+step.inputSmiles[i]}/><figcaption>{step.inputFormulas[i]}</figcaption></figure>)}</div>
+    {onReason?<button type="button" className="schemeArrow" aria-expanded={expanded} aria-controls={reasonId} onClick={onReason}>{arrow}<small>Why this reagent?</small></button>
+      :<div className="schemeArrow">{arrow}</div>}
+    <figure><img src={step.image} alt={"Product structure: "+step.product}/><figcaption>{step.productFormula}</figcaption></figure>
+  </div>;
+}
+
+function NamedScheme({name}){
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    const request=new AbortController();
+    post("/api/plan",{mode:"worksheet-scheme",topic:name},request.signal)
+      .then(data=>{if(!request.signal.aborted)setResult(data);})
+      .catch(e=>{if(!request.signal.aborted)setResult({error:e.message});});
+    return ()=>request.abort();
+  },[name]);
+  if(!result)return <p role="status">Drawing the reaction…</p>;
+  if(result.error)return <p role="alert">{result.error}</p>;
+  if(result.compound)return <figure className="referenceMolecule"><img src={result.image} alt={name}/><figcaption>{result.compound}</figcaption></figure>;
+  return result.steps.map((step,i)=><ReactionScheme key={i} step={step}/>);
+}
+
 function RouteStep({step,number,MechanismViewer}){
   const [showReason,setShowReason]=useState(false),[expanded,expand]=useState(number===1);
-  return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><b>{step.reagent}</b> → {step.name}</p>
+  return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p>{step.name}</p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
     {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
     <Precedent reactant={step.reactant} target={step.product}/>
     <div className="routeStepOptions">
-    <div className="routeStructures">{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input "+(i+1)}/><figcaption>{step.inputSmiles[i]}</figcaption></figure>)}
-      <button type="button" className="routeReagentArrow" aria-expanded={showReason} aria-controls={`reason-${number}`} onClick={()=>setShowReason(!showReason)}><span>{step.reagent}</span><b aria-hidden="true">⟶</b><small>Why this reagent?</small></button><figure><img src={step.image} alt="Step product"/><figcaption>{step.product}</figcaption></figure></div>
+    <ReactionScheme step={step} onReason={()=>setShowReason(!showReason)} expanded={showReason} reasonId={`reason-${number}`}/>
     <aside className="routeAlternatives"><strong>Alternative reagents</strong>
       {step.alternatives?.length?step.alternatives.map(a=><details key={a.reagent}><summary>{a.reagent}</summary>{a.rationale}</details>):<p>No other enabled reagent gives this product in one modeled step.</p>}
     </aside></div>
@@ -148,6 +172,7 @@ function RouteStep({step,number,MechanismViewer}){
 export default function RoutePlanner({MechanismViewer}){
   const [topic,chooseTopic]=useState(worksheet[0].name),[filter,filterTopics]=useState("");
   const [mechanismsOnly,showMechanisms]=useState(false);
+  const [worksheetOpen,openWorksheet]=useState(false);
   const matches=worksheet.filter(r=>(!mechanismsOnly || ["11a","11b","13","55","56","71","41","70"].includes(r.number)) &&
     (r.number+" "+r.name).toLowerCase().includes(filter.trim().toLowerCase()));
   const selected=matches.find(r=>r.name===topic)??matches[0];
@@ -165,10 +190,11 @@ export default function RoutePlanner({MechanismViewer}){
   }
   return <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
-    <details><summary>Named reactions and mechanisms</summary>
+    <details onToggle={e=>openWorksheet(e.currentTarget.open)}><summary>Named reactions and mechanisms</summary>
       <label><input type="checkbox" checked={mechanismsOnly} onChange={e=>showMechanisms(e.target.checked)}/> Show the worksheet’s mechanism list</label>
       <label>Find a worksheet topic<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)} placeholder="Name or worksheet number"/></label>
       {selected?<><label>Worksheet topic<select value={selected.name} onChange={e=>chooseTopic(e.target.value)}>{matches.map(r=><option key={r.name} value={r.name}>{r.number}. {r.name}</option>)}</select></label>
+        {worksheetOpen && (selected.start || ["83","86"].includes(selected.number)) && <NamedScheme key={selected.name} name={selected.name}/>}
         <p>{selected.explanation}</p>
         {selected.start?<button type="button" onClick={()=>{setForm({reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});setResult(null);setError("");}}>Use this example</button>:<small>Reference topic</small>}</>:<p>No matching topics.</p>}
     </details>

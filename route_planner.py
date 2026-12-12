@@ -2,12 +2,14 @@
 from collections import deque
 from functools import lru_cache
 import json
+import re
 from pathlib import Path
 import sys
 
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import AllChem, rdDepictor
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
@@ -26,7 +28,7 @@ for entry in NAMED:
         rule=dict(title=entry["name"], smarts=entry["smarts"], why=entry["explanation"],
                   substrate=Chem.CanonSmiles(entry["start"]))
         if "partner" in entry: rule["partner"]=entry["partner"]
-        CATALOG.append(dict(id=entry["ids"][0],reagent=entry["reagent"],rules=[rule]))
+        CATALOG.append(dict(id=entry["ids"][0],reagent=entry["reagent"],reagentFormula=entry["reagentFormula"],rules=[rule]))
 # Introductory-course preference; every other modeled reagent remains searchable.
 TEXTBOOK_GROUPS=set("""
 activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
@@ -294,7 +296,25 @@ def possible(mol, partner, enabled, extra=None):
                 yield Chem.MolToSmiles(product),group,rule,inputs,product
 
 
+def formula(mol):
+    raw=CalcMolFormula(mol)
+    parts=re.fullmatch(r"(.+?)([+-])(\d*)",raw)
+    body,charge=(parts[1],(parts[3]+parts[2]).translate(str.maketrans("0123456789+-","⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"))) if parts else (raw,"")
+    return body.translate(str.maketrans("0123456789","₀₁₂₃₄₅₆₇₈₉"))+charge
+
+
 def plan(data):
+    if data.get("mode")=="worksheet-scheme":
+        row=next((r for r in NAMED if r["name"]==data.get("topic")),None)
+        if row is None: raise ValueError("Choose a modeled worksheet example.")
+        if "start" not in row:
+            reference={"83":"O=C(Cl)Cl","86":"Clc1ccc(C(c2ccc(Cl)cc2)C(Cl)(Cl)Cl)cc1"}.get(row["number"])
+            if not reference:return dict(steps=[])
+            compound=Chem.MolFromSmiles(reference)
+            return dict(compound=formula(compound),image=drawing(compound))
+        result=plan(dict(reactant=row["start"],target=row["target"],reagents=row["ids"],depth=len(row["ids"])))
+        keys=("structures","inputSmiles","inputFormulas","image","product","productFormula","reagent","reagentFormula")
+        return dict(steps=[{k:step[k] for k in keys} for step in result["steps"]])
     target=resolve(data.get("target"))
     goal=Chem.MolToSmiles(target)
     start=Chem.MolToSmiles(resolve(data.get("reactant")))
@@ -310,6 +330,9 @@ def plan(data):
     if not record: return result
     inputs=[Chem.MolFromSmiles(s) for s in record["inputs"]]
     step=dict(title="Conversion extracted from a patent",evidence="Patent record",reactant=start,product=goal,
+              inputFormulas=[formula(m) for m in inputs],productFormula=formula(target),
+              reagentFormula=" / ".join(formula(m) if m else s for s in record["agents"] if s
+                                        for m in [Chem.MolFromSmiles(s)]) or "Reagent unspecified",
               name=data["target"],inputSmiles=record["inputs"],structures=[drawing(m) for m in inputs],
               image=drawing(target),publication=record["url"],reagent=", ".join(record["agents"]) or "Agents unspecified",
               rationale="The source lists these reactants and the target together. Check the source for conditions, selectivity and experimental context.")
@@ -348,7 +371,7 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True):
         charge=atom.GetFormalCharge()+1
         rxn=AllChem.ReactionFromSmarts(f"[C;X4;H2,H3:1][Cl,Br,I].[#{atom.GetAtomicNum()}:2]>>[C:1][*;+{charge}:2]")
         key=f"library-donor-{i}"
-        extra.append(({"id":key,"reagent":selected["name"],"donor":donor},
+        extra.append(({"id":key,"reagent":selected["name"],"donor":donor,"reagentFormula":formula(donor)},
                       {"title":"Direct substitution at a primary or methyl halide","mechanism":"SN2","donor":selected["smiles"],
                        "why":"The selected donor forms a bond at the carbon bearing the leaving group."},rxn))
         enabled=[*enabled,key]
@@ -406,6 +429,8 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                 while key!=start:
                     previous,group,rule,inputs,product=parent[key]
                     steps.append(dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
+                                      reagentFormula=formula(inputs[1]) if group["id"]=="carboxylate-alkylation" else group["reagentFormula"],
+                                      inputFormulas=[formula(m) for m in inputs],productFormula=formula(product),
                                       preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
                                       publication=rule.get("publication"),
                                       rationale=rule.get("why",group.get("why")),reference=group.get("reference"),
