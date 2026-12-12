@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import catalog from "../route_rules.json";
+import catalog from "./reaction-catalog";
+import worksheet from "../named_reactions.json";
 import Resonance from "./resonance";
 import ChemicalLibrary from "./chemical-library";
 import RouteAtoms from "./route-atoms";
@@ -126,6 +127,7 @@ function RouteStep({step,number,MechanismViewer}){
   return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><b>{step.reagent}</b> → {step.name}</p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
+    {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
     <Precedent reactant={step.reactant} target={step.product}/>
     <div className="routeStepOptions">
     <div className="routeStructures">{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input "+(i+1)}/><figcaption>{step.inputSmiles[i]}</figcaption></figure>)}
@@ -144,6 +146,11 @@ function RouteStep({step,number,MechanismViewer}){
 }
 
 export default function RoutePlanner({MechanismViewer}){
+  const [topic,chooseTopic]=useState(worksheet[0].name),[filter,filterTopics]=useState("");
+  const [mechanismsOnly,showMechanisms]=useState(false);
+  const matches=worksheet.filter(r=>(!mechanismsOnly || ["11a","11b","13","55","56","71","41","70"].includes(r.number)) &&
+    (r.number+" "+r.name).toLowerCase().includes(filter.trim().toLowerCase()));
+  const selected=matches.find(r=>r.name===topic)??matches[0];
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const active=useRef(null);
@@ -158,6 +165,13 @@ export default function RoutePlanner({MechanismViewer}){
   }
   return <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
+    <details><summary>Named reactions and mechanisms</summary>
+      <label><input type="checkbox" checked={mechanismsOnly} onChange={e=>showMechanisms(e.target.checked)}/> Show the worksheet’s mechanism list</label>
+      <label>Find a worksheet topic<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)} placeholder="Name or worksheet number"/></label>
+      {selected?<><label>Worksheet topic<select value={selected.name} onChange={e=>chooseTopic(e.target.value)}>{matches.map(r=><option key={r.name} value={r.name}>{r.number}. {r.name}</option>)}</select></label>
+        <p>{selected.explanation}</p>
+        {selected.start?<button type="button" onClick={()=>{setForm({reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});setResult(null);setError("");}}>Use this example</button>:<small>Reference topic</small>}</>:<p>No matching topics.</p>}
+    </details>
     {[["target","Target product"],["reactant","Starting material"],["partner","Coupling partner (optional)"]].map(([key,label])=>
       <label key={key}>{label}<input placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/></label>)}
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>

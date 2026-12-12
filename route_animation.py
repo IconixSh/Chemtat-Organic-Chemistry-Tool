@@ -27,6 +27,7 @@ def leaving_groups(model, group):
         composition=Counter(symbols[i] for i in fragment)
         if composition=={"H":1}: continue
         name=None
+        if composition=={"O":1,"H":2} and group in ("named-11a","named-11b"):name="Water"
         if group!="phenyl-grignard" and len(fragment)==1 and symbols[root] in ("Br","Cl","I","F") and symbols[anchor]=="C":
             name={"Br":"Bromide","Cl":"Chloride","I":"Iodide","F":"Fluoride"}[symbols[root]]
         elif composition=={"N":2} and any(n==3 and {a,b}==fragment for a,b,n in bonds):

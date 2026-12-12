@@ -1,5 +1,5 @@
 import {runWorker} from "../worker";
-import catalog from "../../../route_rules.json";
+import catalog from "../../reaction-catalog";
 
 export const runtime="nodejs";
 

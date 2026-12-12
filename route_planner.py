@@ -12,9 +12,21 @@ from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
+from worksheet_mechanisms import STAGES, worksheet_stages
 from route_animation import added_reagent, describe_changes, leaving_groups
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
+NAMED = json.loads(Path(__file__).with_name("named_reactions.json").read_text(encoding="utf-8"))
+WORKSHEET_EXAMPLES={}
+for entry in NAMED:
+    if len(entry.get("ids",[]))==1:
+        example=(entry["ids"][0],Chem.CanonSmiles(entry["start"]),Chem.CanonSmiles(entry["target"]))
+        WORKSHEET_EXAMPLES.setdefault(example,[]).append(dict(name=entry["name"],explanation=entry["explanation"]))
+    if "smarts" in entry:
+        rule=dict(title=entry["name"], smarts=entry["smarts"], why=entry["explanation"],
+                  substrate=Chem.CanonSmiles(entry["start"]))
+        if "partner" in entry: rule["partner"]=entry["partner"]
+        CATALOG.append(dict(id=entry["ids"][0],reagent=entry["reagent"],rules=[rule]))
 # Introductory-course preference; every other modeled reagent remains searchable.
 TEXTBOOK_GROUPS=set("""
 activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
@@ -403,7 +415,9 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                                       hasBenzene=any(has_benzene_ring(m) for m in (*inputs, product)),
                                       animation=schematic(inputs,product),mechanism=rule.get("mechanism"),
                                       donor=rule.get("donor"),solvent=rule.get("solvent")))
-                    if group["id"]=="oxidative-ozonolysis":
+                    if group["id"] in STAGES:
+                        steps[-1]["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
+                    elif group["id"]=="oxidative-ozonolysis":
                         steps[-1]["stages"]=ozone_stages(inputs[0],key)
                     elif group["id"]=="dichromate-alcohol":
                         steps[-1]["stages"]=chromate_stages(inputs[0],key)
@@ -420,6 +434,7 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                                          donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
                     for scene in [s["model"] for s in steps[-1].get("stages",[])] or [steps[-1]["animation"]]:
                         describe_changes(scene)
+                    steps[-1]["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
                     if group["id"]=="ethanolic-base":
                         alkenes=elimination_products(previous)
                         ranks=alkene_preferences(inputs[0],alkenes)
