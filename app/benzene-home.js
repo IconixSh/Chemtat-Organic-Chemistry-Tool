@@ -11,12 +11,12 @@ export const workspaces = [
   {id:"molecule-search", name:"Molecule search", hint:"Find compounds and explore their structures"}
 ];
 
-function Ring({width,height,phase,active,hover}){
+function Ring({width,height,phase,active,hover,focus}){
   const compact=width<=650,cx=width/2,cy=height/2;
   const lead=width*(compact?.1825:.209),rows=[height*.18,cy,height*.82];
   const [angle,rotate]=useState([.54,-.13]);
   const drag=React.useRef(null);
-  const size=Math.min(width*(compact?.10:.107),height*.215), key="benzene";
+  const size=Math.min(width*(compact?.133:.148),height*.225), key="benzene";
   function project(x,y,z=0){
     const [pitch,yaw]=angle;
     const u=x*Math.cos(yaw)-y*Math.sin(yaw),v=x*Math.sin(yaw)+y*Math.cos(yaw);
@@ -34,9 +34,17 @@ function Ring({width,height,phase,active,hover}){
       <rect width={length} height={width} y={-width/2} rx={width/2} fill={color}/>
       <rect width={length} height={width*.55} y={-width*.38} rx={width*.22} fill={shine}/></g>});
   }
-  primitives.push({z:0,node:<text key="title" className="thothTitle" x={cx} y={cy}
-    dy=".32em" textAnchor="middle" fontSize={size*1.72} textLength={size*3.65}
-    lengthAdjust="spacingAndGlyphs" fill="url(#thothGold)">Thoth</text>});
+  const [pitch,yaw]=angle;
+  const matrix=[Math.cos(yaw),Math.sin(yaw)*Math.cos(pitch),-Math.sin(yaw),Math.cos(yaw)*Math.cos(pitch),cx,cy];
+  primitives.push({z:0,node:<text key="title" className="ochemTitle" transform={`matrix(${matrix.join(" ")})`}
+    dy=".32em" textAnchor="middle" fontSize={size*.63} textLength={size*1.47}
+    lengthAdjust="spacingAndGlyphs" fill="url(#ochemGold)">Ochem</text>});
+  function labelOffset(i){
+    const h=vertex(i,1.77),a=(240+i*60)*Math.PI/180-.13;
+    const v=1.77*Math.sin(a),scale=5/(5-v*Math.sin(.54));
+    return {x:(h.x-cx-size*1.77*Math.cos(a)*scale)*.06,
+            y:(h.y-cy-size*v*Math.cos(.54)*scale)*.18};
+  }
   for(let i=0;i<6;i++){
     const c=vertex(i,1),h=vertex(i,1.77),next=vertex((i+1)%6,1);
     stick(c,next,size*.084,"#465e55","#b3c9b8","ring"+i);
@@ -48,14 +56,15 @@ function Ring({width,height,phase,active,hover}){
         {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"#fff":"#34483d"} fontSize={size*radius*.85}>{atom}</text>}</g>});
     }
   }
-  return <svg className="ringDrawing"
-    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Thoth. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
+  return <><svg className="ringDrawing"
+    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Ochem. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
-    <defs><linearGradient id="thothGold" x2="0" y2="1"><stop stopColor="#f2e6b4"/><stop offset=".65" stopColor="#d2be80"/><stop offset="1" stopColor="#a29366"/></linearGradient>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
+    <defs><linearGradient id="ochemGold" x2="0" y2="1"><stop stopColor="#f2e6b4"/><stop offset=".65" stopColor="#d2be80"/><stop offset="1" stopColor="#a29366"/></linearGradient>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
       <radialGradient id={key+symbol} key={symbol} cx=".29" cy=".24" r=".79"><stop stopColor={light}/><stop offset=".48" stopColor={mid}/><stop offset="1" stopColor={dark}/></radialGradient>)}</defs>
     {workspaces.map(({id},i)=>{
       const h=vertex(i,1.77),dir=[0,4,5].includes(i)?-1:1;
-      const ey=rows[[0,0,1,2,2,1][i]],ex=cx+dir*lead;
+      const offset=labelOffset(i);
+      const ey=rows[[0,0,1,2,2,1][i]]+offset.y,ex=cx+dir*lead+offset.x;
       const d=`M ${h.x} ${h.y} L ${ex-dir*(compact?6:35)} ${ey} L ${ex} ${ey}`;
       return <a className={active===i?"ringEdge selected":"ringEdge"} key={id} href={"#"+id} tabIndex={-1} onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}>
         <path className="leaderBond" d={d}/><path className="spokeHit" d={d}/></a>;
@@ -67,7 +76,13 @@ function Ring({width,height,phase,active,hover}){
       onLostPointerCapture={()=>{drag.current=null;}}/>
     {workspaces.map(({id,name},i)=>{const c=vertex(i,1);return <a key={id} href={"#"+id} aria-label={name} tabIndex={-1}
       onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}><circle cx={c.x} cy={c.y} r={size*.17*c.scale} fill="transparent"/></a>;})}
-  </svg>;
+  </svg>
+      {workspaces.map(({id,name,hint},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
+        style={{translate:`${labelOffset(i).x}px ${labelOffset(i).y}px`}} data-active={active===i} onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}
+        onFocus={()=>focus(i)} onBlur={()=>focus(null)}>
+        <span>{name}</span><small>{hint}</small>
+      </a>)}
+  </>;
 }
 
 export default function BenzeneHome(){
@@ -97,12 +112,7 @@ export default function BenzeneHome(){
   },[running,active]);
   return <main className="chemHome">
     <nav className="benzenePlate" ref={plate} aria-label="Chemistry workspaces">
-      <Ring {...viewport} phase={active===null?phase:active%2} active={active} hover={hover}/>
-      {workspaces.map(({id,name,hint},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
-        data-active={active===i} onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}
-        onFocus={()=>focus(i)} onBlur={()=>focus(null)}>
-        <span>{name}</span><small>{hint}</small>
-      </a>)}
+      <Ring {...viewport} phase={active===null?phase:active%2} active={active} hover={hover} focus={focus}/>
     </nav>
   </main>;
 }
