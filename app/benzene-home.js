@@ -38,7 +38,7 @@ function Ring({width,height,phase,active,hover,focus}){
   const matrix=[Math.cos(yaw),Math.sin(yaw)*Math.cos(pitch),-Math.sin(yaw),Math.cos(yaw)*Math.cos(pitch),cx,cy];
   primitives.push({z:0,node:<text key="title" className="ochemTitle" transform={`matrix(${matrix.join(" ")})`}
     dy=".32em" textAnchor="middle" fontSize={size*.63} textLength={size*1.47}
-    lengthAdjust="spacingAndGlyphs" fill="url(#ochemGold)">Ochem</text>});
+    lengthAdjust="spacingAndGlyphs" fill="url(#ochemMint)">Ochem</text>});
   function labelOffset(i){
     const h=vertex(i,1.77),a=(240+i*60)*Math.PI/180-.13;
     const v=1.77*Math.sin(a),scale=5/(5-v*Math.sin(.54));
@@ -47,19 +47,19 @@ function Ring({width,height,phase,active,hover,focus}){
   }
   for(let i=0;i<6;i++){
     const c=vertex(i,1),h=vertex(i,1.77),next=vertex((i+1)%6,1);
-    stick(c,next,size*.084,"#465e55","#b3c9b8","ring"+i);
-    stick(c,h,size*.055,"#576e61","#cddac7","hydrogen"+i);
-    if(i%2===phase)stick(vertex(i,.83),vertex((i+1)%6,.83),size*.045,"#859948","#e1f398","double"+i);
+    stick(c,next,size*.084,"hsl(164 16% 32%)","hsl(164 17% 75%)","ring"+i);
+    stick(c,h,size*.055,"hsl(164 16% 39%)","hsl(164 20% 82%)","hydrogen"+i);
+    if(i%2===phase)stick(vertex(i,.83),vertex((i+1)%6,.83),size*.045,"hsl(164 36% 44%)","hsl(164 48% 77%)","double"+i);
     for(const [atom,p,radius] of [["C",c,.165],["H",h,.103]]){
       primitives.push({z:p.z+.13,node:<g key={atom+i}>
-        <circle cx={p.x} cy={p.y} r={radius*size*p.scale} fill={`url(#${key}${atom})`} stroke={active===i?"#e1f398":"#8da99b"} strokeWidth={active===i?1.8:.5}/>
-        {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"#fff":"#34483d"} fontSize={size*radius*.85}>{atom}</text>}</g>});
+        <circle cx={p.x} cy={p.y} r={radius*size*p.scale} fill={`url(#${key}${atom})`} stroke={active===i?"hsl(164 48% 77%)":"hsl(164 16% 61%)"} strokeWidth={active===i?1.8:.5}/>
+        {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"hsl(164 16% 98%)":"hsl(164 16% 24%)"} fontSize={size*radius*.85}>{atom}</text>}</g>});
     }
   }
   return <><svg className="ringDrawing"
     viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Ochem. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
-    <defs><linearGradient id="ochemGold" x2="0" y2="1"><stop stopColor="#f2e6b4"/><stop offset=".65" stopColor="#d2be80"/><stop offset="1" stopColor="#a29366"/></linearGradient>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
+    <defs><linearGradient id="ochemMint" x2="0" y2="1"><stop stopColor="hsl(164 48% 83%)"/><stop offset=".65" stopColor="hsl(164 48% 66%)"/><stop offset="1" stopColor="hsl(164 24% 52%)"/></linearGradient>{[["C","hsl(164 25% 88%)","hsl(164 16% 40%)","hsl(164 21% 13%)"],["H","hsl(164 16% 98%)","hsl(164 21% 84%)","hsl(164 16% 50%)"]].map(([symbol,light,mid,dark])=>
       <radialGradient id={key+symbol} key={symbol} cx=".29" cy=".24" r=".79"><stop stopColor={light}/><stop offset=".48" stopColor={mid}/><stop offset="1" stopColor={dark}/></radialGradient>)}</defs>
     {workspaces.map(({id},i)=>{
       const h=vertex(i,1.77),dir=[0,4,5].includes(i)?-1:1;

@@ -2,28 +2,36 @@
 @import "@fontsource/inter/latin-400.css";
 @import "@fontsource/splash/latin-400.css";
 main.chemHome{
-  --graph-line:rgb(195 224 206 / 9%);
+  --graph-line:hsl(164 30% 79% / 8%);
   max-width:none;margin:0;padding:0;
-  background-color:#173930;
+  background-color:hsl(164 43% 16%);
   background-image:linear-gradient(to right,var(--graph-line) 1px,transparent 1px),
     linear-gradient(to bottom,var(--graph-line) 1px,transparent 1px);
-  background-size:24px 24px;
+  background-size:clamp(48px, 6vw, 88px) clamp(48px, 6vw, 88px);
 }
 .benzenePlate{position:relative;width:100%;height:100vh;height:100dvh;background:transparent;overflow:hidden;isolation:isolate}
 .ringDrawing{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ringEdge .outerBond{stroke:#d3dfce;stroke-width:2.5}
-.ringEdge .innerBond{stroke:#d8ed92;stroke-width:3;transition:opacity .28s;opacity:0}
+.ringEdge .outerBond{stroke:hsl(164 21% 84%);stroke-width:2.5}
+.ringEdge .innerBond{stroke:hsl(164 48% 75%);stroke-width:3;transition:opacity .28s;opacity:0}
 .ringEdge .innerBond[data-visible=true]{opacity:1}
-.leaderBond{fill:none;stroke:#749184;stroke-width:1.4}
-.ringEdge.selected .outerBond,.ringEdge.selected .leaderBond{stroke:#d8ed92;stroke-width:2.8}
+.leaderBond{fill:none;stroke:hsl(164 16% 51%);stroke-width:1}
+.ringEdge.selected .outerBond,.ringEdge.selected .leaderBond{stroke:hsl(164 48% 75%);stroke-width:2.8}
 .spokeHit{stroke:transparent;stroke-width:24;fill:none}
-.carbonGround{fill:#173930}
-.carbonLetter,.ringFormula{font:22px Georgia,serif;fill:#f5f4df;text-anchor:middle}
-.ringFormula{font-size:32px;fill:#d8ed92}
-.indexDestination{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:.25em;min-height:44px;width:28%;padding:4px .6%;transform:translateY(-50%);color:#f5f4df;text-decoration:none;line-height:1.12}
+.carbonGround{fill:hsl(164 43% 16%)}
+.carbonLetter,.ringFormula{font:22px Georgia,serif;fill:hsl(164 48% 92%);text-anchor:middle}
+.ringFormula{font-size:32px;fill:hsl(164 48% 75%)}
+.indexDestination{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:.25em;min-height:44px;width:28%;padding:4px .6%;transform:translateY(-50%);color:hsl(164 48% 92%);text-decoration:none;line-height:1.12}
 .indexDestination span{font:400 clamp(16px,2.14vw,24px)/1.13 "Rubik Doodle Shadow",sans-serif;letter-spacing:0}
-.indexDestination[data-active=true] span,.indexDestination:hover span{color:#d8ed92;text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px}
-.indexDestination:focus-visible{outline:2px solid #d8ed92;outline-offset:1px}
+.indexDestination span{position:relative;isolation:isolate;width:fit-content;max-width:100%}
+.place0 span,.place4 span,.place5 span{align-self:flex-end}
+.indexDestination span::before{
+  content:"";position:absolute;z-index:-1;inset:-.12em -.28em;
+  background:hsl(164 40% 82%);border-radius:.12em;
+  box-shadow:0 .14em .36em hsl(164 54% 9% / .36);opacity:0;
+}
+.indexDestination:is([data-active=true],:hover,:focus-visible) span{color:hsl(164 45% 12%)}
+.indexDestination:is([data-active=true],:hover,:focus-visible) span::before{opacity:1}
+.indexDestination:focus-visible{outline:2px solid hsl(164 48% 75%);outline-offset:1px}
 .place0,.place4,.place5{right:70.9%;text-align:right}
 .place1,.place2,.place3{left:70.9%;text-align:left}
 .place0,.place1{top:18%}.place2,.place5{top:50%}.place3,.place4{top:82%}
@@ -38,5 +46,5 @@ main.chemHome{
 }
 @media(prefers-reduced-motion:reduce){.ringEdge .innerBond{transition:none}}
 
-.ochemTitle{font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;filter:drop-shadow(0 3px 2px #0a211d)}
-.indexDestination small{color:#bfd0bf;font:400 clamp(11px,1.16vw,13px)/1.35 "Inter",sans-serif;text-transform:none}
+.ochemTitle{font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;filter:drop-shadow(0 3px 2px hsl(164 48% 8%))}
+.indexDestination small{color:hsl(164 16% 78%);font:400 clamp(11px,1.16vw,13px)/1.35 "Inter",sans-serif;text-transform:none}
