@@ -12,15 +12,12 @@ export const workspaces = [
   {id:"stereochemistry", name:"Stereochemistry", hint:"Shape and handedness"}
 ];
 
-const desktop = {width:1120,height:424,cx:560,cy:211,r:104,lead:234,rows:[73,211,349]};
-const mobile = {width:400,height:385,cx:200,cy:192,r:52,lead:73,rows:[66,192,318]};
-
-function Ring({layout, phase, active, hover}){
-  const {width,height,cx,cy,r,lead,rows}=layout;
-  const compact=layout===mobile;
+function Ring({width,height,phase,active,hover}){
+  const compact=width<=650,cx=width/2,cy=height/2;
+  const lead=width*(compact?.1825:.209),rows=[height*.18,cy,height*.82];
   const [angle,rotate]=useState([.54,-.13]);
   const drag=React.useRef(null);
-  const size=compact?39:r*.9, key=compact?"small":"large";
+  const size=Math.min(width*(compact?.10:.107),height*.215), key="benzene";
   function project(x,y,z=0){
     const [pitch,yaw]=angle;
     const u=x*Math.cos(yaw)-y*Math.sin(yaw),v=x*Math.sin(yaw)+y*Math.cos(yaw);
@@ -49,7 +46,7 @@ function Ring({layout, phase, active, hover}){
         {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"#fff":"#34483d"} fontSize={size*radius*.85}>{atom}</text>}</g>});
     }
   }
-  return <svg className={compact?"ringDrawing phoneRing":"ringDrawing wideRing"}
+  return <svg className="ringDrawing"
     viewBox={`0 0 ${width} ${height}`} role="group" aria-label="3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
     <defs>{[["C","#dce8d9","#597369","#1b2927"],["H","#ffffff","#d4dfce","#728e80"]].map(([symbol,light,mid,dark])=>
@@ -75,6 +72,16 @@ export default function BenzeneHome(){
   const [pointed,hover]=useState(null),[focused,focus]=useState(null);
   const [phase,shift]=useState(0),[running,play]=useState(false);
   const active=pointed??focused;
+  const plate=React.useRef(null);
+  const [viewport,resize]=useState({width:1120,height:700});
+  useEffect(()=>{
+    const observer=new ResizeObserver(([entry])=>{
+      const {width,height}=entry.contentRect;
+      if(width && height)resize({width,height});
+    });
+    observer.observe(plate.current);
+    return ()=>observer.disconnect();
+  },[]);
   useEffect(()=>{
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync=()=>play(!media.matches);
@@ -87,19 +94,13 @@ export default function BenzeneHome(){
     return ()=>clearInterval(timer);
   },[running,active]);
   return <main className="chemHome">
-    <header className="indexMast"><strong>Reaction Pathway Predictor</strong><span>Workspace index</span></header>
-    <div className="indexTitle"><h1>Organic chemistry</h1><p>Choose a bond to open a workspace.</p></div>
-    <nav className="benzenePlate" aria-label="Chemistry workspaces">
-      {[desktop,mobile].map(layout=><Ring key={layout.width} layout={layout} phase={active===null?phase:active%2} active={active} hover={hover}/>)}
-      {workspaces.map(({id,name,hint},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
+    <nav className="benzenePlate" ref={plate} aria-label="Chemistry workspaces">
+      <Ring {...viewport} phase={active===null?phase:active%2} active={active} hover={hover}/>
+      {workspaces.map(({id,name},i)=><a className={"indexDestination place"+i} key={id} href={"#"+id}
         data-active={active===i} onPointerEnter={()=>hover(i)} onPointerLeave={()=>hover(null)}
         onFocus={()=>focus(i)} onBlur={()=>focus(null)}>
-        <span>{id==="stereochemistry"?<>Stereo<wbr/>chemistry</>:name}</span><small>{hint}</small>
+        <span>{id==="stereochemistry"?<>Stereo<wbr/>chemistry</>:name}</span>
       </a>)}
     </nav>
-    <div className="resonanceKey"><div><h2>Benzene resonance</h2>
-      <p>Drag the model to rotate it. The two drawings represent six delocalized π electrons shared around the ring.</p></div>
-      <button type="button" onClick={()=>play(!running)}><span aria-hidden="true">{running?"Ⅱ":"▷"}</span> {running?"Pause":"Play"} resonance</button>
-    </div>
   </main>;
 }

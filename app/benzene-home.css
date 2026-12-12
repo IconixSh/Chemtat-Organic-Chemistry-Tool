@@ -1,14 +1,6 @@
-main.chemHome{max-width:1280px;padding:0 clamp(16px,4vw,60px) 36px;color:#203631}
-.indexMast,.indexTitle,.resonanceKey{display:flex;align-items:baseline;justify-content:space-between;gap:1.25rem}
-.indexMast{min-height:64px;border-bottom:1px solid #a8b1a3;padding:21px 0 15px}
-.indexMast strong{font:500 21px Georgia,serif;letter-spacing:-.04em}
-.indexMast span{font:11px/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:.12em}
-.indexTitle{margin:clamp(20px,3vw,38px) 0 24px}
-.indexTitle h1{font:400 clamp(44px,6.3vw,86px)/1.04 Georgia,serif;letter-spacing:-.065em;margin:0}
-.indexTitle p,.resonanceKey p{color:#516059;margin:0;font-size:clamp(14px,1.3vw,17px)}
-.benzenePlate{position:relative;aspect-ratio:1120/424;background:#173930;color:#f5f4df;isolation:isolate}
+main.chemHome{max-width:none;margin:0;padding:0;background:#173930}
+.benzenePlate{position:relative;width:100%;height:100vh;height:100dvh;background:#173930;overflow:hidden;isolation:isolate}
 .ringDrawing{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.phoneRing{display:none}
 .ringEdge .outerBond{stroke:#d3dfce;stroke-width:2.5}
 .ringEdge .innerBond{stroke:#d8ed92;stroke-width:3;transition:opacity .28s;opacity:0}
 .ringEdge .innerBond[data-visible=true]{opacity:1}
@@ -20,31 +12,17 @@ main.chemHome{max-width:1280px;padding:0 clamp(16px,4vw,60px) 36px;color:#203631
 .ringFormula{font-size:32px;fill:#d8ed92}
 .indexDestination{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:.25em;min-height:44px;width:28%;padding:4px .6%;transform:translateY(-50%);color:#f5f4df;text-decoration:none;line-height:1.12}
 .indexDestination span{font:400 clamp(16px,2.05vw,28px)/1.13 Georgia,serif;letter-spacing:-.03em}
-.indexDestination small{font-size:clamp(10px,1.03vw,14px);color:#bacbbd}
 .indexDestination[data-active=true] span,.indexDestination:hover span{color:#d8ed92;text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px}
 .indexDestination:focus-visible{outline:2px solid #d8ed92;outline-offset:1px}
 .place0,.place4,.place5{right:70.9%;text-align:right}
 .place1,.place2,.place3{left:70.9%;text-align:left}
-.place0,.place1{top:17.22%}.place2,.place5{top:49.76%}.place3,.place4{top:82.31%}
-.resonanceKey{margin-top:25px}
-.resonanceKey h2{font:400 24px Georgia,serif;letter-spacing:-.025em;margin:0 0 7px}
-.resonanceKey button{flex:none;background:transparent;color:#203631;border:1px solid #96a398;border-radius:0;padding:8px 12px}
-.resonanceKey button span{margin-right:4px}
+.place0,.place1{top:18%}.place2,.place5{top:50%}.place3,.place4{top:82%}
 .isomerChoices{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0 24px}
 .isomerChoices a,.workspaceHome{color:var(--ink);text-underline-offset:4px}
 .isomerChoices a[aria-current=page]{font-weight:bold}
 @media(max-width:650px){
-  .indexMast strong{font-size:17px}.indexMast span{font-size:9px}
-  .indexTitle,.resonanceKey{align-items:flex-start;flex-direction:column;gap:8px}
-  .indexTitle{margin:25px 0 20px}
-  .benzenePlate{aspect-ratio:400/385}
-  .wideRing{display:none}.phoneRing{display:block}
-  .phoneRing .carbonLetter{font-size:15px}.phoneRing .ringFormula{font-size:19px}
-  .phoneRing .ringEdge .outerBond{stroke-width:1.7}.phoneRing .innerBond{stroke-width:2}
   .indexDestination{width:30%;padding:4px .8%}
   .place0,.place4,.place5{right:68.25%}.place1,.place2,.place3{left:68.25%}
   .indexDestination span{font-size:clamp(14px,3.9vw,21px);overflow-wrap:break-word}
-  .indexDestination small{font-size:clamp(10px,2.45vw,13px);line-height:1.25}
-  .resonanceKey button{margin-top:6px}
 }
 @media(prefers-reduced-motion:reduce){.ringEdge .innerBond{transition:none}}
