@@ -306,7 +306,7 @@ def formula(mol):
 def plan(data):
     if data.get("mode")=="worksheet-scheme":
         row=next((r for r in NAMED if r["name"]==data.get("topic")),None)
-        if row is None: raise ValueError("Choose a modeled worksheet example.")
+        if row is None: raise ValueError("Choose a named reaction.")
         if "start" not in row:
             reference={"83":"O=C(Cl)Cl","86":"Clc1ccc(C(c2ccc(Cl)cc2)C(Cl)(Cl)Cl)cc1"}.get(row["number"])
             if not reference:return dict(steps=[])

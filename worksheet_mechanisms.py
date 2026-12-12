@@ -37,5 +37,5 @@ def worksheet_stages(key,start,target,schematic,align,mark_leaving):
         previous_order=order
         current=product
     if target not in Chem.MolToSmiles(current).split("."):
-        raise ValueError("Worksheet mechanism endpoint differs from the planned product.")
+        raise ValueError("Mechanism endpoint differs from the planned product.")
     return stages

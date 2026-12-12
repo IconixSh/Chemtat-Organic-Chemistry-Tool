@@ -1,8 +1,15 @@
 @import "@fontsource/rubik-doodle-shadow/latin-400.css";
 @import "@fontsource/inter/latin-400.css";
-@import "@fontsource/source-serif-4/latin-400-italic.css";
-main.chemHome{max-width:none;margin:0;padding:0;background:#173930}
-.benzenePlate{position:relative;width:100%;height:100vh;height:100dvh;background:#173930;overflow:hidden;isolation:isolate}
+@import "@fontsource/splash/latin-400.css";
+main.chemHome{
+  --graph-line:rgb(195 224 206 / 9%);
+  max-width:none;margin:0;padding:0;
+  background-color:#173930;
+  background-image:linear-gradient(to right,var(--graph-line) 1px,transparent 1px),
+    linear-gradient(to bottom,var(--graph-line) 1px,transparent 1px);
+  background-size:24px 24px;
+}
+.benzenePlate{position:relative;width:100%;height:100vh;height:100dvh;background:transparent;overflow:hidden;isolation:isolate}
 .ringDrawing{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ringEdge .outerBond{stroke:#d3dfce;stroke-width:2.5}
 .ringEdge .innerBond{stroke:#d8ed92;stroke-width:3;transition:opacity .28s;opacity:0}
@@ -31,5 +38,5 @@ main.chemHome{max-width:none;margin:0;padding:0;background:#173930}
 }
 @media(prefers-reduced-motion:reduce){.ringEdge .innerBond{transition:none}}
 
-.ochemTitle{font-family:"Source Serif 4",serif;font-style:italic;letter-spacing:0;filter:drop-shadow(0 3px 2px #0a211d)}
+.ochemTitle{font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;filter:drop-shadow(0 3px 2px #0a211d)}
 .indexDestination small{color:#bfd0bf;font:400 clamp(11px,1.16vw,13px)/1.35 "Inter",sans-serif;text-transform:none}

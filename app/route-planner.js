@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import catalog from "./reaction-catalog";
-import worksheet from "../named_reactions.json";
+import namedReactions from "../named_reactions.json";
 import Resonance from "./resonance";
 import ChemicalLibrary from "./chemical-library";
 import RouteAtoms from "./route-atoms";
@@ -170,11 +170,10 @@ function RouteStep({step,number,MechanismViewer}){
 }
 
 export default function RoutePlanner({MechanismViewer}){
-  const [topic,chooseTopic]=useState(worksheet[0].name),[filter,filterTopics]=useState("");
-  const [mechanismsOnly,showMechanisms]=useState(false);
-  const [worksheetOpen,openWorksheet]=useState(false);
-  const matches=worksheet.filter(r=>(!mechanismsOnly || ["11a","11b","13","55","56","71","41","70"].includes(r.number)) &&
-    (r.number+" "+r.name).toLowerCase().includes(filter.trim().toLowerCase()));
+  const [tab,setTab]=useState("planner");
+  const [topic,chooseTopic]=useState(""),[filter,filterTopics]=useState("");
+  const matches=namedReactions.filter(r=>r.name.toLowerCase().includes(filter.trim().toLowerCase()))
+    .sort((a,b)=>a.name.localeCompare(b.name));
   const selected=matches.find(r=>r.name===topic)??matches[0];
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -188,16 +187,31 @@ export default function RoutePlanner({MechanismViewer}){
     catch(e){if(!controller.signal.aborted)setError(e.message);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
-  return <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
+  return <><div className="synthesisTabs" role="tablist" aria-label="Organic synthesis">
+    {[["planner","Plan a synthesis"],["named","Search named reactions"]].map(([id,label])=>
+      <button key={id} type="button" id={id+"-tab"} role="tab" aria-selected={tab===id}
+        aria-controls={id+"-panel"} tabIndex={tab===id?0:-1} onClick={()=>setTab(id)}
+        onKeyDown={e=>{
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+          e.preventDefault();
+          const next=e.key==="Home"?"planner":e.key==="End"?"named":id==="planner"?"named":"planner";
+          setTab(next);document.getElementById(next+"-tab").focus();
+        }}>{label}</button>)}
+  </div>
+  <div role="tabpanel" aria-labelledby="named-tab" id="named-panel" hidden={tab!=="named"}>
+    <label>Search by reaction name<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)} placeholder="e.g. Grignard"/></label>
+    {selected?<><label>Matching reactions<select value={selected.name} onChange={e=>chooseTopic(e.target.value)}>
+      {matches.map(r=><option key={r.name}>{r.name}</option>)}</select></label>
+      <p>{selected.explanation}</p>
+      {tab==="named" && <NamedScheme key={selected.name} name={selected.name}/>}
+      {selected.start && <button type="button" onClick={()=>{
+        setForm({reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});
+        setResult(null);setError("");setTab("planner");document.getElementById("planner-tab").focus();
+      }}>Use in synthesis planner</button>}</>:<p role="status">No matching reactions.</p>}
+  </div>
+  <div role="tabpanel" aria-labelledby="planner-tab" id="planner-panel" hidden={tab!=="planner"}>
+  <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
-    <details onToggle={e=>openWorksheet(e.currentTarget.open)}><summary>Named reactions and mechanisms</summary>
-      <label><input type="checkbox" checked={mechanismsOnly} onChange={e=>showMechanisms(e.target.checked)}/> Show the worksheet’s mechanism list</label>
-      <label>Find a worksheet topic<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)} placeholder="Name or worksheet number"/></label>
-      {selected?<><label>Worksheet topic<select value={selected.name} onChange={e=>chooseTopic(e.target.value)}>{matches.map(r=><option key={r.name} value={r.name}>{r.number}. {r.name}</option>)}</select></label>
-        {worksheetOpen && (selected.start || ["83","86"].includes(selected.number)) && <NamedScheme key={selected.name} name={selected.name}/>}
-        <p>{selected.explanation}</p>
-        {selected.start?<button type="button" onClick={()=>{setForm({reactant:selected.start,target:selected.target,partner:"",depth:selected.ids.length,reagents:selected.ids,libraryReagents:[]});setResult(null);setError("");}}>Use this example</button>:<small>Reference topic</small>}</>:<p>No matching topics.</p>}
-    </details>
     {[["target","Target product"],["reactant","Starting material"],["partner","Coupling partner (optional)"]].map(([key,label])=>
       <label key={key}>{label}<input placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/></label>)}
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
@@ -221,5 +235,5 @@ export default function RoutePlanner({MechanismViewer}){
     {!!result?.steps.length && <><p>{result.steps.length}-step route.</p>
       <ol className="routeSteps">{result.steps.map((step,i)=><RouteStep key={i} step={step} number={i+1} MechanismViewer={MechanismViewer}/>)}</ol></>}
     <small>The search matches functional groups and exact target graphs, including specified stereochemistry. Site selectivity, reagent compatibility, yields and experimental feasibility require review. A partner can supply the second reactant for esterification or Suzuki coupling.</small>
-  </section></div>;
+  </section></div></div></>;
 }
