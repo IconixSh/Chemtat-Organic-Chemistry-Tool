@@ -12,6 +12,7 @@ from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
+from route_animation import added_reagent, describe_changes, leaving_groups
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
 # Introductory-course preference; every other modeled reagent remains searchable.
@@ -155,13 +156,7 @@ def ozone_stages(substrate,goal):
     order=[]
     first=schematic(inputs,intermediate,order)
     second=schematic(final_inputs,product)
-    # Both scenes contain the same intermediate. Keep its orientation on the timeline.
-    old=np.array(second["start"][:len(order)])
-    new=np.array([first["end"][i] for i in order])
-    u,_,vt=np.linalg.svd((old-old.mean(0)).T@(new-new.mean(0)))
-    if np.linalg.det(u@vt)<0: u[:,-1]*=-1
-    for phase in ("start","end"):
-        second[phase]=[None if p is None else ((p-old.mean(0))@(u@vt)+new.mean(0)).round(3).tolist() for p in second[phase]]
+    align_intermediate(first,order,second)
     return [
         dict(label="Ozone addition",reagent="Ozone (O₃)",model=first,
              action="The terminal oxygen atoms of ozone bond to the two alkene carbons, forming the transient primary ozonide."),
@@ -169,6 +164,62 @@ def ozone_stages(substrate,goal):
              model=second,
              action="The ozonide rearranges and fragments. Aqueous peroxide oxidizes the aldehyde-level ends to acids. This stage summarizes the net changes; the oxygen mapping is illustrative.")
     ]
+
+
+def align_intermediate(first,order,second):
+    # Both scenes contain the same intermediate. Keep its orientation on the timeline.
+    old=np.array(second["start"][:len(order)])
+    new=np.array([first["end"][i] for i in order])
+    u,_,vt=np.linalg.svd((old-old.mean(0)).T@(new-new.mean(0)))
+    if np.linalg.det(u@vt)<0: u[:,-1]*=-1
+    for phase in ("start","end"):
+        second[phase]=[None if p is None else ((p-old.mean(0))@(u@vt)+new.mean(0)).round(3).tolist() for p in second[phase]]
+
+
+def chromate_stages(substrate,goal):
+    acid=Chem.MolFromSmiles("O[Cr](=O)(=O)O")
+    esterify=AllChem.ReactionFromSmarts("[C:1][OH:2].O[Cr:3](=[O:4])(=[O:5])[OH:6]>>[C:1][O:2][Cr:3](=[O:4])(=[O:5])[OH:6]")
+    ester=esterify.RunReactants((substrate,acid))[0][0]
+    Chem.SanitizeMol(ester)
+    cleave=AllChem.ReactionFromSmarts("[C;H1,H2:1][O:2][Cr](=O)(=O)O>>[C:1]=[O:2]")
+    product=cleave.RunReactants((ester,))[0][0]
+    Chem.SanitizeMol(product)
+    if Chem.MolToSmiles(product)!=goal:
+        return []
+    order=[]
+    first=schematic((substrate,acid),ester,order)
+    leaving_groups(first,"chromate-ester")
+    second=schematic((ester,),product)
+    leaving_groups(second,"chromate-cleavage")
+    # Track the carbon-bound H into solvent water during carbonyl formation.
+    h,carbon=next((i,j) for a,b,_ in second["before"] for i,j in ((a,b),(b,a))
+                  if second["symbols"][i]=="H" and second["end"][i] is None and second["symbols"][j]=="C")
+    hpos=np.array(second["start"][h])
+    axis=hpos-second["start"][carbon]
+    axis/=np.linalg.norm(axis)
+    elements,xyz,_,bonds=reagent_geometry("O")
+    # Point both O–H bonds away from the incoming proton.
+    bisector=xyz[1:].mean(axis=0)-xyz[0]
+    normal=bisector/np.linalg.norm(bisector)-axis
+    local=xyz-xyz[0]
+    if np.linalg.norm(normal)>.001:
+        normal/=np.linalg.norm(normal)
+        local-=2*np.outer(local@normal,normal)
+    offset=len(second["symbols"])
+    second["symbols"].extend(elements)
+    for phase,distance in (("start",2.8),("end",1.8)):
+        second[phase].extend((local+hpos+axis*distance).round(3).tolist())
+    second["end"][h]=(hpos+axis*.83).round(3).tolist()
+    for phase in ("before","after"):
+        second[phase].extend([a+offset,b+offset,n] for a,b,n in bonds)
+    second["after"].append([offset,h,1])
+    second["reagentAtoms"].extend(range(offset,offset+len(elements)))
+    second["annotations"].append(dict(atom=offset,label="Water base",kind="reagent"))
+    align_intermediate(first,order,second)
+    return [dict(label="Chromate ester formation",reagent="Chromic acid in aqueous acid",model=first,
+                 action="The alcohol oxygen bonds to chromium(VI). Proton exchange and water loss form the chromate ester."),
+            dict(label="Carbonyl formation",reagent="Water as base",model=second,
+                 action="Water accepts the hydrogen on the alcohol carbon. The C=O bond forms as the O–Cr bond breaks and the chromium-containing group leaves. Later chromium speciation is unresolved.")]
 
 
 @lru_cache(maxsize=100)
@@ -264,6 +315,7 @@ def plan(data):
                 atom.SetIntProp("react_atom_idx",i)
                 atom.SetIntProp("react_idx",slot)
             step["animation"]=schematic(inputs,target)
+            step["animation"]["reagentAtoms"]=[]
             step["rationale"]+=" The animation aligns an inferred common scaffold. Other atoms are shown only in their recorded endpoints."
     return dict(steps=[step],visited=result["visited"])
 
@@ -353,8 +405,21 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                                       donor=rule.get("donor"),solvent=rule.get("solvent")))
                     if group["id"]=="oxidative-ozonolysis":
                         steps[-1]["stages"]=ozone_stages(inputs[0],key)
+                    elif group["id"]=="dichromate-alcohol":
+                        steps[-1]["stages"]=chromate_stages(inputs[0],key)
                     else:
-                        show_reagent(steps[-1]["animation"],group["id"])
+                        scene=steps[-1]["animation"]
+                        leaving_groups(scene,group["id"])
+                        stages=added_reagent(scene,group["id"],reagent_geometry)
+                        if stages:
+                            steps[-1]["stages"]=stages
+                        else:
+                            show_reagent(scene,group["id"])
+                    if group["id"]=="carboxylate-alkylation":
+                        steps[-1].update(mechanism="SN2",mechanismSubstrate=Chem.MolToSmiles(inputs[0]),
+                                         donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
+                    for scene in [s["model"] for s in steps[-1].get("stages",[])] or [steps[-1]["animation"]]:
+                        describe_changes(scene)
                     if group["id"]=="ethanolic-base":
                         alkenes=elimination_products(previous)
                         ranks=alkene_preferences(inputs[0],alkenes)

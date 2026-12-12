@@ -35,6 +35,14 @@ export default function RouteAtoms({model,fraction}){
     }
     const atoms=model.symbols.map(s=>mesh(ball,colors[s]??0xbb9879));
     const reagentIds=new Set(model.reagentAtoms??[]);
+    const notes=model.annotations??[];
+    const tags=notes.map(note=>{
+      const tag=document.createElement("span");
+      tag.className="routeAtomTag "+note.kind;
+      tag.textContent=note.label;
+      container.appendChild(tag);
+      return [note.atom,tag];
+    });
     const ray=new THREE.Raycaster();
     let down=null;
     function pointerDown(e){down=[e.clientX,e.clientY];}
@@ -45,7 +53,8 @@ export default function RouteAtoms({model,fraction}){
       const hit=ray.intersectObjects(atoms)[0];
       if(!hit){pick(null);return;}
       const i=atoms.indexOf(hit.object);
-      pick({i,label:reagentIds.has(i)?"Reagent or partner atom":model.start[i]?"Input atom":"Atom introduced during the step"});
+      pick({i,label:notes.find(n=>n.atom===i || n.atoms?.includes(i))?.label??
+        (reagentIds.has(i)?"Reagent or partner atom":model.start[i]?"Input atom":"Atom introduced during the step")});
     }
     renderer.domElement.addEventListener("pointerdown",pointerDown);
     renderer.domElement.addEventListener("pointerup",pointerUp);
@@ -68,30 +77,33 @@ export default function RouteAtoms({model,fraction}){
         for(const index of [bond.a,bond.b])if(model.symbols[index]!=="H")activeSites.add(index);
       }
     }
-    const guide=model.contextReagent && activeSites.size?
-      new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0x168568,dashSize:.14,gapSize:.12})):null;
-    if(guide)scene.add(guide);
+    const siteMaterial=new THREE.MeshBasicMaterial({color:0xf2ba58,transparent:true,opacity:.28,depthWrite:false});
+    const sites=[...activeSites].filter(i=>!reagentIds.has(i)).map(i=>{
+      const shell=new THREE.Mesh(ball,siteMaterial);scene.add(shell);return [i,shell];
+    });
     const axis=new THREE.Vector3(0,1,0),direction=new THREE.Vector3(),offset=new THREE.Vector3();
-    const draw=()=>renderer.render(scene,camera);
+    const draw=()=>{
+      renderer.render(scene,camera);
+      for(const [i,tag] of tags){
+        const p=atoms[i].position.clone().project(camera);
+        tag.hidden=atoms[i].scale.x<.05 || Math.abs(p.z)>1;
+        tag.style.left=((p.x+1)*50)+"%";
+        tag.style.top=((1-p.y)*50)+"%";
+      }
+    };
     update.current=f=>{
       atoms.forEach((atom,i)=>{
         const a=model.start[i],b=model.end[i];
-        atom.position.fromArray(a??b);
+        atom.position.fromArray(a??b??[0,0,0]);
         if(a&&b)atom.position.lerp(new THREE.Vector3(...b),f);
-        atom.scale.setScalar((model.symbols[i]==="H"?.19:.34)*(a?(b?1:1-f):f));
+        atom.scale.setScalar((model.symbols[i]==="H"?.19:.34)*(a?(b?1:1-f):b?f:0));
       });
       for(const [i,halo] of halos){
         halo.position.copy(atoms[i].position);halo.scale.copy(atoms[i].scale).multiplyScalar(1.18);
       }
-      if(guide){
-        const center=indices=>{
-          const point=new THREE.Vector3();
-          for(const i of indices)point.add(atoms[i].position);
-          return point.divideScalar(indices.size);
-        };
-        guide.geometry.setFromPoints([center(reagentIds),center(activeSites)]);
-        guide.computeLineDistances();
-        guide.visible=f>0 && f<1;
+      for(const [i,shell] of sites){
+        shell.position.copy(atoms[i].position);
+        shell.scale.copy(atoms[i].scale).multiplyScalar(1.32+.2*Math.sin(Math.PI*f));
       }
       for(const {a,b,before,after,sticks} of bonds.values()){
         const p=atoms[a].position,q=atoms[b].position;
@@ -115,9 +127,10 @@ export default function RouteAtoms({model,fraction}){
     controls.addEventListener("change",draw);
     return ()=>{
       savedView.current=camera.position.clone().sub(controls.target).divideScalar(radius);
+      for(const [,tag] of tags)tag.remove();
       renderer.domElement.removeEventListener("pointerdown",pointerDown);
       renderer.domElement.removeEventListener("pointerup",pointerUp);
-      update.current=null;observer.disconnect();controls.dispose();ball.dispose();stick.dispose();guide?.geometry.dispose();
+      update.current=null;observer.disconnect();controls.dispose();ball.dispose();stick.dispose();siteMaterial.dispose();
       scene.traverse(o=>o.material?.dispose());renderer.dispose();renderer.domElement.remove();
     };
   },[model]);

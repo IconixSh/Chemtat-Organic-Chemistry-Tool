@@ -34,7 +34,7 @@ function BondAnimation({step}){
   const model=stage?.model??step.animation;
   const f=t*count/100-stageNumber,{start,end,symbols,before,after}=model;
   const positions=start.map((a,i)=>{
-    const b=end[i];return !a?b:!b?a:a.map((v,k)=>v*(1-f)+b[k]*f);
+    const b=end[i];return !a?(b??[0,0,0]):!b?a:a.map((v,k)=>v*(1-f)+b[k]*f);
   });
   const [yaw,turn]=useState(.45),[pitch,tilt]=useState(.25);
   const project=([x,y,z])=>[x*Math.cos(yaw)+z*Math.sin(yaw), y*Math.cos(pitch)+(x*Math.sin(yaw)-z*Math.cos(yaw))*Math.sin(pitch)];
@@ -54,8 +54,9 @@ function BondAnimation({step}){
     <div className="routeAnimTools"><strong>{stage?.reagent??step.reagent}</strong>
     {typeof document!=="undefined" && document.fullscreenEnabled && <button onClick={()=>enlarged?document.exitFullscreen():panel.current?.requestFullscreen() }>{enlarged?"Exit full screen":"Full screen"}</button>}</div>
     {stage && <div className="routeStageTabs">{step.stages.map((s,i)=><button key={s.label} aria-pressed={stageNumber===i} onClick={()=>{play(false);seek(i*100/count);}}>{i+1}. {s.label}</button>)}</div>}
-    <p>{stage?.action??step.rationale}</p>
-    {!!model.reagentAtoms?.length && <small>{model.contextReagent?`Teal halos identify ${model.contextReagent}. The dashed pointer marks where it acts. Its individual atom transfers are unresolved in this model.`:"Teal halos track atoms from the incoming reagent or reaction partner."}</small>}
+    <p>{stage?.action??model.action??step.rationale}</p>
+    {model.annotations?.filter(n=>n.detail).map(n=><p key={n.atom}><b>{n.label}.</b> {n.detail}</p>)}
+    {!!model.reagentAtoms?.length && <small>{model.contextReagent?`Teal marks ${model.contextReagent}. Gold marks the atoms whose bonding changes. The reagent is shown for context because its individual transfers are unresolved.`:"Teal marks atoms from the reagent or partner. Gold marks reacting substrate atoms."}</small>}
     <button onClick={()=>setProjection(!projection)}>{projection?"Show 3D atoms":"Show projected bonds"}</button>
     {!projection && <RouteAtoms model={model} fraction={f}/>}
     {projection && <svg role="img" aria-label="Projected atom and bond changes" viewBox="0 0 500 250">
@@ -70,11 +71,14 @@ function BondAnimation({step}){
             strokeDasharray={old!==next && f>0 && f<1?"6 3":undefined} opacity={old*(1-f)+next*f}/>;
         })}</g>;
       })}
-      {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?f:!end[i]?1-f:1}>
+      {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
         <circle cx={x} cy={y} r="8" fill="#faf8ee"/><text x={x} y={y+4} textAnchor="middle" fontSize="12">{symbols[i]}</text></g>)}
+      {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
     <div className="timeline"><button onClick={()=>{if(t===100)seek(0);play(!playing);}}>{playing?"Pause":"Play bond changes"}</button>
       <input type="range" aria-label="Step animation timeline" min="0" max="100" value={t} onChange={e=>{play(false);seek(+e.target.value);}}/><output>{t}%</output></div>
+    {!!model.bondChanges?.length && <details><summary>Bonds changing in this stage</summary>
+      <p>{model.bondChanges.join(" · ")}. Select an atom in the 3D view to see its number.</p></details>}
     {projection && <><label>Orbit <input type="range" min="-3.14" max="3.14" step=".02" value={yaw} onChange={e=>turn(+e.target.value)}/></label>
     <label>Tilt <input type="range" min="-1.57" max="1.57" step=".02" value={pitch} onChange={e=>tilt(+e.target.value)}/></label></>}
     <small>{model.spatial?"Drag to orbit and scroll to zoom. Motion interpolates modeled endpoint structures.":"Planar coordinates were used where a 3D conformer was unavailable."} Small white atoms are hydrogen. Green bonds form and rust bonds break. Atoms entering or leaving the modeled structures fade. Elementary intermediates and byproducts require separate mechanism data.</small>
@@ -94,23 +98,31 @@ function Precedent({reactant,target}){
     {record?.inputs && <details><summary>Recorded participants</summary><p>{record.inputs.join(" · ")}</p>{record.image && <img src={record.image} alt="Product identified in the reaction record"/>}</details>}</div>;
 }
 
-function RouteStep({step,number,MechanismViewer}){
-  const [showReason,setShowReason]=useState(false);
-  const [expanded,expand]=useState(number===1),[full,setFull]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false);
-  const active=useRef(null);
-  useEffect(()=>()=>active.current?.abort(),[]);
-  async function mechanism(){
-    setLoading(true);setError("");
-    const controller=new AbortController();active.current=controller;
-    try{
-      const result=await post("/api/predict",{substrate:step.reactant,reaction:step.mechanism,nucleophile:"Hydroxide",nucleophileSmiles:step.donor,
+function MechanismStep({step,MechanismViewer}){
+  const [full,setFull]=useState(null),[error,setError]=useState(""),[compare,setCompare]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function load(){
+      try{
+      const result=await post("/api/predict",{substrate:step.mechanismSubstrate??step.reactant,reaction:step.mechanism,nucleophile:"Hydroxide",nucleophileSmiles:step.donor,
         solvent:step.solvent??(step.mechanism==="E2"?"Ethanol":"Water"),strength:"strong",temperature:step.mechanism==="E2"?"High":"Normal"},controller.signal);
       const row=result.rows.find(r=>r.smiles===step.product && r.family===step.mechanism && r.frames.length);
-      if(!row){throw Error("A 3D trajectory for this exact product is unavailable. The bond-change animation is available above.");}
-      setFull({...result,rows:[{...row,percent:null}],scores:{},explanations:{},context:"",uncertainties:result.uncertainties});
-    }catch(e){if(!controller.signal.aborted)setError(e.message);}
-    finally{if(!controller.signal.aborted)setLoading(false);}
-  }
+      if(!row)throw Error("An exact mechanism trajectory is unavailable for this product. The view shows mapped endpoints.");
+      if(!controller.signal.aborted)setFull({...result,rows:[{...row,percent:null}],scores:{},explanations:{},context:step.rationale,uncertainties:result.uncertainties});
+      }catch(e){if(!controller.signal.aborted)setError(e.message);}
+    }
+    load();
+    return ()=>controller.abort();
+  },[step]);
+  return <div className="routeMechanism">
+    {full && <button onClick={()=>setCompare(!compare)}>{compare?"Show 3D mechanism":"Compare reactant and product atoms"}</button>}
+    {error && <p role="status">{error}</p>}
+    {compare || error?<BondAnimation step={step}/>:full?<MechanismViewer result={full}/>:<p role="status">Preparing the {step.mechanism} mechanism…</p>}
+  </div>;
+}
+
+function RouteStep({step,number,MechanismViewer}){
+  const [showReason,setShowReason]=useState(false),[expanded,expand]=useState(number===1);
   return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><b>{step.reagent}</b> → {step.name}</p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
@@ -126,11 +138,8 @@ function RouteStep({step,number,MechanismViewer}){
     {!!step.competingProducts?.length && <section className="productComparison" aria-label="Competing alkenes">{step.competingProducts.map(p=>
       <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt={p.smiles}/></summary>
         <img src={p.image} alt={p.smiles}/><p>{p.rankReason}</p></details>)}</section>}
-    {step.mechanism && !full && <button disabled={loading} onClick={mechanism}>{loading?"Preparing 3D…":"Show 3D "+step.mechanism+" mechanism"}</button>}
-    {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":step.mechanism?"Compare reactant and product atoms":"Animate step in 3D"}</button>}
-    {expanded && <BondAnimation step={step}/>}
-    {error && <p role="alert">{error}</p>}
-    {full && <div className="routeMechanism"><button onClick={()=>setFull(null)}>Close 3D mechanism</button><MechanismViewer result={full}/></div>}
+    {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":"Animate step in 3D"}</button>}
+    {expanded && step.animation && (step.mechanism?<MechanismStep step={step} MechanismViewer={MechanismViewer}/>:<BondAnimation step={step}/>)}
   </li>;
 }
 

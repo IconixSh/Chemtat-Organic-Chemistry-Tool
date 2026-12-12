@@ -108,13 +108,14 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     const badge=document.createElement("span");
     badge.className="centerBadge"; badge.hidden=true; container.appendChild(badge);
     const transferTags=[];
-    if(row.cameraAtoms.base!==undefined){
-      for(const [i,label] of [[row.cameraAtoms.target,"β-H"],[row.cameraAtoms.base,"Base"]]){
+      const siteTags=[[row.cameraAtoms["leaving group"],"Leaving group"],[row.cameraAtoms.nucleophile,"Nucleophile"]];
+      if(row.cameraAtoms.base!==undefined)siteTags.push([row.cameraAtoms.target,"β-H"],[row.cameraAtoms.base,"Base"]);
+      for(const [i,label] of siteTags){
+          if(i==null)continue;
         const tag=document.createElement("span");tag.className="centerBadge transferBadge";tag.textContent=label;
         container.appendChild(tag);transferTags.push([i,tag]);
-      }
-      atoms[row.cameraAtoms.target].scale.setScalar(.25);
     }
+      if(row.cameraAtoms.base!==undefined)atoms[row.cameraAtoms.target].scale.setScalar(.25);
     const render=()=>{
       renderer.render(scene,camera);
       for(const [i,tag] of transferTags){

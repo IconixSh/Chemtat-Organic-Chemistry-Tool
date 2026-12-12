@@ -10,6 +10,47 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_leaving_groups_stay_visible_and_keep_internal_bonds(self):
+        for start,target,group,name in [
+            ("CCBr","CCO","hydroxide","Bromide"),("N#[N+]c1ccccc1","Oc1ccccc1","diazo-oh","Nitrogen"),
+            ("CC(C)O","CC=C","secondary-dehydration","Water"),("Nc1ccccc1","CC(=O)Nc1ccccc1","acylation","Acetate")]:
+            with self.subTest(group=group):
+                step,=search(start,target,[group],depth=1)["steps"]
+                m=step["animation"]
+                tag,=[n for n in m["annotations"] if n["kind"]=="leaving"]
+                self.assertIn(name,tag["label"])
+                self.assertTrue(all(m["end"][i] for i in tag["atoms"]))
+                self.assertNotEqual(m["start"][tag["atom"]],m["end"][tag["atom"]])
+                internal=[edge for edge in m["before"] if set(edge[:2])<=set(tag["atoms"])]
+                self.assertTrue(all(edge in m["after"] for edge in internal))
+
+    def test_reagent_transfers_and_workup_sequence(self):
+        for start,target,group,count in [
+            ("CC=C","CC(Br)C","hbr",2),("CC=C","CC(O)C","acid-hydration",3),
+            ("CC=O","CCO","borohydride",2),("CC=O","CCC(C)O","ethyl-grignard",2),
+            ("CCO","CC=O","dichromate-alcohol",2),("C#C","CC","hydrogen",1)]:
+            with self.subTest(group=group):
+                step,=search(start,target,[group],depth=1)["steps"]
+                stages=[s["model"] for s in step.get("stages",[])] or [step["animation"]]
+                self.assertEqual(len(stages),count)
+                for scene in stages:
+                    self.assertTrue(scene["bondChanges"])
+                    for phase,coords in (("before","start"),("after","end")):
+                        for a,b,_ in scene[phase]:
+                            self.assertTrue(scene[coords][a] and scene[coords][b])
+                if group in ("borohydride","ethyl-grignard"):
+                    water=next(n["atom"] for n in stages[-1]["annotations"] if n["label"]=="Workup water")
+                    self.assertIsNone(stages[0]["start"][water])
+                    self.assertTrue(stages[-1]["start"][water])
+                if group=="hydrogen":
+                    self.assertEqual(len(stages[0]["reagentAtoms"]),4)
+                    self.assertTrue(all(stages[0]["end"][i] for i in stages[0]["reagentAtoms"]))
+                if group=="dichromate-alcohol":
+                    scene=stages[1]
+                    oxygen=next(n["atom"] for n in scene["annotations"] if n["label"]=="Water base")
+                    self.assertEqual(sum(oxygen in edge[:2] for edge in scene["before"]),2)
+                    self.assertEqual(sum(oxygen in edge[:2] for edge in scene["after"]),3)
+                    self.assertTrue(any(n["kind"]=="leaving" and scene["symbols"][n["atom"]]=="Cr" for n in scene["annotations"]))
     def test_textbook_preference_and_step_alternatives(self):
         step,=plan(dict(reactant="CC=C",target="CCC"))["steps"]
         self.assertIn("nickel",step["reagent"])
