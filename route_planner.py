@@ -314,6 +314,8 @@ def formula(mol):
 
 def plan(data):
     if data.get("mode")=="forward":
+        if "groups" in data:
+            return grouped_forward(data,data["groups"])
         return apply_conditions(data) if "conditions" in data else forward_products(data)
     if data.get("mode")=="worksheet-scheme":
         row=next((r for r in NAMED if r["name"]==data.get("topic")),None)
@@ -469,6 +471,34 @@ def simultaneous_sets():
     return sets
 
 
+def grouped_forward(data,groups):
+    if not isinstance(groups,list) or not groups or any(not isinstance(group,list) for group in groups):
+        raise ValueError("Provide an ordered list of reagent groups.")
+    stages=[]
+    start=data["reactant"]
+    for index,conditions in enumerate(groups):
+        partner=data.get("partner","") if index==0 else ""
+        if not conditions and not partner:
+            raise ValueError(f"Choose a reagent for step {index+1}.")
+        result=apply_conditions(dict(reactant=start,partner=partner,conditions=conditions,application="together"))
+        outcomes=result["outcomes"]
+        picks=data.get("picks",{})
+        if not isinstance(picks,dict):
+            raise ValueError("Choose an outcome from the modeled products.")
+        choice=picks.get(str(index))
+        if choice is not None:
+            if type(choice) is not int or not 0<=choice<len(outcomes):
+                raise ValueError("The selected outcome is unavailable.")
+            outcomes=[outcomes[choice]]
+        if len(outcomes)!=1:
+            message=(f"Step {index+1} has several modeled outcomes. Choose a product to continue."
+                     if outcomes else f"Step {index+1}: {result['message']}")
+            return dict(stages=stages,outcomes=outcomes,message=message,branchStep=index if outcomes else None)
+        stages.extend(outcomes)
+        start=outcomes[0]["product"]
+    return dict(stages=stages[:-1],outcomes=stages[-1:],message="Final product after the selected sequence." if len(groups)>1 else None)
+
+
 def apply_conditions(data):
     conditions=data["conditions"]
     if not isinstance(conditions,list) or any(not isinstance(c,str) for c in conditions):
@@ -476,19 +506,7 @@ def apply_conditions(data):
     if len(conditions)<=1:
         return forward_products(dict(data,condition=next(iter(conditions),"")))
     if data.get("application")=="sequence":
-        stages=[]
-        start=data["reactant"]
-        for index,condition in enumerate(conditions):
-            result=forward_products(dict(data,reactant=start,condition=condition,
-                                         partner=data.get("partner","") if index==0 else ""))
-            outcomes=result["outcomes"]
-            if len(outcomes)!=1:
-                message=(f"Step {index+1} has several modeled outcomes. Choose a product to continue."
-                         if outcomes else f"Step {index+1}: {result['message']}")
-                return dict(stages=stages,outcomes=outcomes,message=message)
-            stages.extend(outcomes)
-            start=outcomes[0]["product"]
-        return dict(stages=stages[:-1],outcomes=stages[-1:],message="Final product after the selected sequence.")
+        return grouped_forward(data,[[condition] for condition in conditions])
     if data.get("application")!="together":
         raise ValueError("Choose together or in sequence.")
     sets=simultaneous_sets()

@@ -32,9 +32,6 @@ export default function ConditionPicker({value,onChange}){
     {selected.length>0 && <ol aria-label="Selected reagents">{selected.map((item,i)=><li key={i}>
       <strong>{item.name}</strong> <button type="button" aria-label={"Remove "+item.name}
         onClick={()=>onChange(value.filter((_,index)=>index!==i))}>Remove</button>
-      {i>0 && <button type="button" aria-label={"Move "+item.name+" earlier"} onClick={()=>{
-        const order=value.slice();[order[i-1],order[i]]=[order[i],order[i-1]];onChange(order);
-      }}>Move earlier</button>}
       {item.parts?.length>1 && <details><summary>Use one component instead</summary><div className="libraryActions">
         {item.parts.map(p=><button type="button" key={p.id} onClick={()=>onChange(value.map((id,index)=>index===i?p.id:id))}>{p.name}</button>)}</div></details>}
     </li>)}</ol>}

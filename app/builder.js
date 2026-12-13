@@ -117,7 +117,7 @@ export default function Builder({useMolecule,sendToWorkspace,requestedDestinatio
           ["organic-synthesis:reactant","Organic synthesis · starting material"],["organic-synthesis:target","Organic synthesis · target"],
           ["organic-synthesis:forward-reactant","Try a reaction · starting material"],["organic-synthesis:forward-partner","Try a reaction · second molecule"],
           ["organic-synthesis:partner","Organic synthesis · coupling partner"],["structural-isomerism","Structural isomerism · tautomers"],
-          ...(requestedDestination?.endsWith(":library")?[[requestedDestination,"Chemical library search"]]:[]),
+          ...((requestedDestination?.endsWith(":library") || requestedDestination?.includes(":forward-library-"))?[[requestedDestination,"Chemical library search"]]:[]),
           ...(requestedDestination==="substitution-elimination:substrate"?[[requestedDestination,"Substitution / elimination · substrate"]]:[]),
           ["molecule-search","Molecule search"]].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <button disabled={busy} onClick={()=>{sendToWorkspace(destination,mol.smiles,name);choose(null);}}>Use built molecule</button>

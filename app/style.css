@@ -126,3 +126,4 @@ button.primary,button[aria-pressed=true]:not(.workModes button){background:var(-
   .moleculeFieldControl>.fieldBuilder{visibility:visible;min-height:34px}
   .moleculeFieldControl:has(.fieldBuilder)>input{padding-right:7rem}
 }
+.routePlanner fieldset.reagentGroup{margin:12px 0;padding:12px;border:1px solid var(--rule)}.reagentGroup legend{padding:0 5px}.reagentGroup details{margin:8px 0}

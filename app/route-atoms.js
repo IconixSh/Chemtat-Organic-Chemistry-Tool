@@ -131,7 +131,7 @@ export default function RouteAtoms({model,fraction}){
       renderer.domElement.removeEventListener("pointerdown",pointerDown);
       renderer.domElement.removeEventListener("pointerup",pointerUp);
       update.current=null;observer.disconnect();controls.dispose();ball.dispose();stick.dispose();siteMaterial.dispose();
-      scene.traverse(o=>o.material?.dispose());renderer.dispose();renderer.domElement.remove();
+      scene.traverse(o=>o.material?.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     };
   },[model]);
   useEffect(()=>update.current?.(fraction),[model,fraction]);

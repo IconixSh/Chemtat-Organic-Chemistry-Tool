@@ -10,6 +10,19 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_grouped_grignard_sequence(self):
+        from rdkit import Chem
+        groups=[["component:Mg","component:(C₂H₅)₂O"],["component:CH₃CHO"],["component:H₂O"]]
+        result=plan(dict(mode="forward",reactant="bromobenzene",groups=groups))
+        steps=result["stages"]+result["outcomes"]
+        expected=["Br[Mg]c1ccccc1","CC(O[Mg]Br)c1ccccc1","CC(O)c1ccccc1"]
+        self.assertEqual([step["product"] for step in steps],list(map(Chem.CanonSmiles,expected)))
+        self.assertEqual([s["reactant"] for s in steps[1:]],[s["product"] for s in steps[:-1]])
+        for step in steps:
+            self.assertTrue(step["animation"]["spatial"])
+        with self.assertRaisesRegex(ValueError,"step 2"):
+            plan(dict(mode="forward",reactant="bromobenzene",groups=[groups[0],[]]))
+
     def test_combined_reagents(self):
         def apply(start, conditions, application="together"):
             return plan(dict(mode="forward",reactant=start,conditions=["component:"+c for c in conditions],application=application))
