@@ -34,9 +34,9 @@ function Ring({width,height,phase,active,hover,focus}){
       <rect width={length} height={width} y={-width/2} rx={width/2} fill={color}/>
       <rect width={length} height={width*.55} y={-width*.38} rx={width*.22} fill={shine}/></g>});
   }
-  const titleSize=Math.min(width*.356,height*.54);
+  const titleSize=Math.min(width*.265,height*.39);
   // Keep the middle workspace and its connecting line above the brush lettering.
-  const builderLift=Math.min(height*.14,titleSize*.16+(compact?56:38));
+  const builderLift=Math.min(height*.17,titleSize*.37+(compact?54:32));
   function labelOffset(i){
     const h=vertex(i,1.77),a=(240+i*60)*Math.PI/180-.13;
     const v=1.77*Math.sin(a),scale=5/(5-v*Math.sin(.54));
@@ -45,23 +45,23 @@ function Ring({width,height,phase,active,hover,focus}){
   }
   for(let i=0;i<6;i++){
     const c=vertex(i,1),h=vertex(i,1.77),next=vertex((i+1)%6,1);
-    stick(c,next,size*.084,"hsl(164 16% 32%)","hsl(164 17% 75%)","ring"+i);
-    stick(c,h,size*.055,"hsl(164 16% 39%)","hsl(164 20% 82%)","hydrogen"+i);
-    if(i%2===phase)stick(vertex(i,.83),vertex((i+1)%6,.83),size*.045,"hsl(164 36% 44%)","hsl(164 48% 77%)","double"+i);
+    stick(c,next,size*.084,"#485c77","#cbd5e1","ring"+i);
+    stick(c,h,size*.055,"#485c77","#cbd5e1","hydrogen"+i);
+    if(i%2===phase)stick(vertex(i,.83),vertex((i+1)%6,.83),size*.045,"var(--cyan)","#a5edff","double"+i);
     for(const [atom,p,radius] of [["C",c,.165],["H",h,.103]]){
       primitives.push({z:p.z+.13,node:<g key={atom+i}>
-        <circle cx={p.x} cy={p.y} r={radius*size*p.scale} fill={`url(#${key}${atom})`} stroke={active===i?"hsl(164 48% 77%)":"hsl(164 16% 61%)"} strokeWidth={active===i?1.8:.5}/>
-        {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"hsl(164 16% 98%)":"hsl(164 16% 24%)"} fontSize={size*radius*.85}>{atom}</text>}</g>});
+        <circle cx={p.x} cy={p.y} r={radius*size*p.scale} fill={`url(#${key}${atom})`} stroke={active===i?"#a5edff":"#cbd5e1"} strokeWidth={active===i?1.8:.5}/>
+        {!compact && <text x={p.x} y={p.y} dy=".36em" textAnchor="middle" fill={atom==="C"?"var(--paper)":"var(--ink)"} fontSize={size*radius*.85}>{atom}</text>}</g>});
     }
   }
   return <><svg className="ringDrawing"
-    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Ochem. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
+    viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Chemtat. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
-    <defs>{[["C","hsl(164 25% 88%)","hsl(164 16% 40%)","hsl(164 21% 13%)"],["H","hsl(164 16% 98%)","hsl(164 21% 84%)","hsl(164 16% 50%)"]].map(([symbol,light,mid,dark])=>
+    <defs>{[["C","#dae7f7","#485c77","var(--scene-panel)"],["H","#ffffff","#cbd5e1","#758ba5"]].map(([symbol,light,mid,dark])=>
       <radialGradient id={key+symbol} key={symbol} cx=".29" cy=".24" r=".79"><stop stopColor={light}/><stop offset=".48" stopColor={mid}/><stop offset="1" stopColor={dark}/></radialGradient>)}</defs>
-    {/* Splash's capital O extends beyond its left bearing. Balance the painted edges. */}
-    <text className="ochemTitle" x={width*.5075} y={cy} dy=".35em" textAnchor="middle"
-      fontSize={titleSize} textLength={width*.963} lengthAdjust="spacingAndGlyphs" aria-hidden="true">Ochem</text>
+    {/* Leave room for the final t's brush stroke beyond its advance width. */}
+    <text className="siteTitle" x={width*.463} y={cy} dy=".48em" textAnchor="middle"
+      fontSize={titleSize} textLength={width*.89} lengthAdjust="spacingAndGlyphs" aria-hidden="true">Chemtat</text>
     {workspaces.map(({id},i)=>{
       const h=vertex(i,1.77),dir=[0,4,5].includes(i)?-1:1;
       const offset=labelOffset(i);

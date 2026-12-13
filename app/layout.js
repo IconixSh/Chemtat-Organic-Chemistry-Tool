@@ -1,6 +1,6 @@
 import "./style.css";
 
-export const metadata = { title: "Ochem · Organic chemistry", description: "Explore SN1 and SN2 mechanisms in two and three dimensions." };
+export const metadata = { title: "Chemtat · Organic chemistry", description: "Build molecules, compare isomers and explore organic reactions in 3D." };
 
 export default function Layout({ children }) {
   return <html lang="en"><body>{children}</body></html>;

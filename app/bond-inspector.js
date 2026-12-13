@@ -24,7 +24,7 @@ function orbitalScene(host) {
   catch{renderer=new SVGRenderer();}
   host.appendChild(renderer.domElement);
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0xf5f3eb);
+  scene.background=new THREE.Color(getComputedStyle(host).getPropertyValue("--scene").trim());
   scene.add(new THREE.HemisphereLight(0xffffff,0xb9b7a8,2));
   const lamp=new THREE.DirectionalLight(0xffffff,1.8);
   scene.add(lamp,lamp.target);

@@ -58,7 +58,7 @@ export function createOpticsScene(host,onBond) {
   } catch { renderer=new SVGRenderer(); }
   host.appendChild(renderer.domElement);
   const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(35,1,.025,120);
-  scene.background=new THREE.Color(0x192c31);
+  scene.background=new THREE.Color(getComputedStyle(host).getPropertyValue("--scene").trim());
   scene.add(new THREE.HemisphereLight(0xfff8e8,0x87a8b4,2.1));
   const key=new THREE.DirectionalLight(0xffefd3,2.3);
   key.position.set(-3,6,4); scene.add(key);

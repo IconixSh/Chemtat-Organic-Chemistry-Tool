@@ -19,12 +19,12 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     inspect({geometry:mol.geometry,index});
   }
   if(!mol.geometry)return <><svg className={preview?"libraryModel":"builderModel"} viewBox="0 0 540 270" aria-label="Molecule bond-line structure"
-    onDragOver={e=>{if(!preview && !busy && e.dataTransfer.types.includes("application/x-molecular-fragment"))e.preventDefault();}}
+    onDragOver={e=>{if(attach && !busy && e.dataTransfer.types.includes("application/x-molecular-fragment"))e.preventDefault();}}
     onDrop={e=>{const fragment=e.dataTransfer.getData("application/x-molecular-fragment");
-      if(fragment && !preview && !busy){e.preventDefault();attach(fragment,Number(e.target.closest("[data-site]")?.dataset.site??anchor));}}}>
+      if(fragment && attach && !busy){e.preventDefault();attach(fragment,Number(e.target.closest("[data-site]")?.dataset.site??anchor));}}}>
     <image href={mol.image} width="540" height="270"/>
     {select && !busy && mol.atoms.map(({symbol,x,y},i)=><circle key={i} cx={x} cy={y} r="12" data-site={i}
-      fill="transparent" stroke={anchor===i?"#007c65":"none"} strokeWidth="2" tabIndex={0} role="button"
+      fill="transparent" stroke={anchor===i?"var(--cyan)":"none"} strokeWidth="2" tabIndex={0} role="button"
       aria-label={"Select "+symbol+" "+(i+1)+" as attachment site"} aria-pressed={anchor===i} onClick={()=>select(i)}
       onKeyDown={e=>{if(e.key==="Enter" || e.key===" "){e.preventDefault();select(i);}}}/>)}</svg>
     <small>2D structure · 3D coordinates unavailable.</small></>;
@@ -50,15 +50,15 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     parts.push({z:(z+w)/2,node:<g key={"b"+a+"-"+b} data-bond={pickingBond?index:undefined} className={pickingBond?"pickBond":undefined}
       role={pickingBond?"button":undefined} aria-label={pickingBond?label:undefined} tabIndex={pickingBond?0:undefined}
       pointerEvents={pickingBond?"auto":"none"} onKeyDown={e=>{if(pickingBond && (e.key==="Enter" || e.key===" ")){e.preventDefault();openBond(index);}}}>
-      {pickingBond && <><title>{label}</title><line x1={x} y1={y} x2={u} y2={v} stroke="#15947a" strokeOpacity=".25" strokeWidth={14} strokeLinecap="round"/></>}{offsets.map(o=>
+      {pickingBond && <><title>{label}</title><line x1={x} y1={y} x2={u} y2={v} stroke="var(--cyan)" strokeOpacity=".25" strokeWidth={14} strokeLinecap="round"/></>}{offsets.map(o=>
       <line key={o} x1={x+o*(y-v)/length} y1={y+o*(u-x)/length}
-        x2={u+o*(y-v)/length} y2={v+o*(u-x)/length} stroke={pickingBond?"#00745e":"#697975"}
+        x2={u+o*(y-v)/length} y2={v+o*(u-x)/length} stroke={pickingBond?"var(--cyan)":"#acc2db"}
         strokeWidth={order<=1.5?3:2}/>)}</g>});
   }
   aromaticSegments(positions,mol.geometry.aromaticStrokes).forEach((segment,i)=>{
     const [a,b]=segment.map(project);
     parts.push({z:(a[2]+b[2])/2,node:<line key={"pi"+i} className="aromaticBond" x1={a[0]} y1={a[1]}
-      x2={b[0]} y2={b[1]} stroke="#50605b" strokeWidth={2.5} pointerEvents="none"/>});
+      x2={b[0]} y2={b[1]} stroke="#acc2db" strokeWidth={2.5} pointerEvents="none"/>});
   });
   points.forEach(([x,y,z],i)=>{
     const h=symbols[i]==="H";
@@ -71,8 +71,8 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
       onClick={preview && interactive?()=>select(i):undefined}
       onKeyDown={e=>{if(interactive && (e.key==="Enter" || e.key===" ")){e.preventDefault();select(i);}}}>
       <title>{symbols[i]} {i+1}</title>
-      {anchor===i && !h && <circle cx={x} cy={y} r={r+3.5} fill="none" stroke="#007c65" strokeWidth="3"/>}
-      <circle cx={x} cy={y} r={r} fill={elementColor(symbols[i])} stroke={hover===i?"#d77619":anchor===i?"#42b8a1":"#ffffff"} strokeWidth={hover===i||anchor===i?3:1}/>
+      {anchor===i && !h && <circle cx={x} cy={y} r={r+3.5} fill="none" stroke="var(--cyan)" strokeWidth="3"/>}
+      <circle cx={x} cy={y} r={r} fill={elementColor(symbols[i])} stroke={hover===i?"var(--cyan)":anchor===i?"#bae6fd":"#ffffff"} strokeWidth={hover===i||anchor===i?3:1}/>
       {!h&&<text x={x} y={y+3.5} textAnchor="middle" fill="white" fontSize={Math.min(11,r+1)}>{symbols[i]}</text>}</g>});
   });
   const atomTargets=canSelect && points.map(([x,y,z],i)=>({x,y,z,i}))
@@ -86,18 +86,18 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     const id=e.target.closest("[data-site]")?.dataset.site;
     return id===undefined?null:Number(id);
   };
-  return <><svg viewBox="0 0 520 306" className="builderModel" aria-label="Rotatable 3D molecule. Drop a fragment on an atom."
+  return <><svg viewBox="0 0 520 306" className="builderModel" aria-label={attach?"Rotatable 3D molecule. Drop a fragment on an atom.":"Rotatable 3D molecule"}
     onPointerDown={e=>{if(e.button!==0||busy)return;gesture.current={x:e.clientX,y:e.clientY,site:site(e),bond:e.target.closest("[data-bond]")?.dataset.bond,drag:false};e.currentTarget.setPointerCapture(e.pointerId)}}
     onPointerMove={e=>{const g=gesture.current;if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
       if(!g.drag&&Math.hypot(dx,dy)<3)return;g.drag=true;rotate(([a,b])=>[a+dx/85,b+dy/85]);g.x=e.clientX;g.y=e.clientY}}
     onPointerUp={()=>{const g=gesture.current;if(g&&!g.drag&&!busy){if(canSelect && g.site!==null)select(g.site);else if(g.bond!==undefined)openBond(+g.bond);}gesture.current=null}}
     onLostPointerCapture={()=>{gesture.current=null}}
-    onDragOver={e=>{if(!busy && e.dataTransfer.types.includes("application/x-molecular-fragment")){e.preventDefault();highlight(site(e));e.dataTransfer.dropEffect="copy"}}}
+    onDragOver={e=>{if(attach && !busy && e.dataTransfer.types.includes("application/x-molecular-fragment")){e.preventDefault();highlight(site(e));e.dataTransfer.dropEffect="copy"}}}
     onDragLeave={()=>highlight(null)}
     onDrop={e=>{e.preventDefault();highlight(null);const item=e.dataTransfer.getData("application/x-molecular-fragment");
-      if(item&&!busy)attach(item,site(e)??anchor)}}>
+      if(item&&attach&&!busy)attach(item,site(e)??anchor)}}>
     {parts.sort((a,b)=>a.z-b.z).map(part=>part.node)}{atomTargets}
-  </svg><p role="status">{pickingBond?"Select a highlighted bond to inspect its orbitals.":<>Attachment site: <b>{symbols[anchor]} {anchor+1}</b>. Click another atom to move it.</>}</p>{mol.geometry.aromaticStrokes?.length>0 && <small>{aromaticCaption}</small>}<div className="modelTools"><label><input type="checkbox" checked={hydrogens} onChange={e=>showHydrogens(e.target.checked)}/> Hydrogens</label>
+  </svg><p role="status">{pickingBond?"Select a highlighted bond to inspect its orbitals.":attach?<>Attachment site: <b>{symbols[anchor]} {anchor+1}</b>. Click another atom to move it.</>:"Drag the model to rotate it."}</p>{mol.geometry.aromaticStrokes?.length>0 && <small>{aromaticCaption}</small>}<div className="modelTools"><label><input type="checkbox" checked={hydrogens} onChange={e=>showHydrogens(e.target.checked)}/> Hydrogens</label>
     <label>Zoom <input type="range" min=".5" max="3" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label>
     {bonds.length>0 && <button type="button" disabled={busy} aria-pressed={pickingBond} onClick={()=>setInspectionTarget(pickingBond?null:mol.geometry)}>{pickingBond?"Cancel bond inspection":"Inspect bond orbitals"}</button>}</div>
     {inspection?.geometry===mol.geometry && <BondInspector geometry={mol.geometry} initialBond={inspection.index} onClose={()=>inspect(null)}/>}</>;

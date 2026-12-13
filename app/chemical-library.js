@@ -2,6 +2,7 @@
 import {MoleculeNames,MoleculeInput,resolveName} from "./molecule-name";
 import {useEffect,useState} from "react";
 import BuilderModel from "./builder-model";
+import ResultHeader from "./result-header";
 import conditions from "../route_rules.json";
 
 export const fragmentType="application/x-molecular-fragment";
@@ -36,7 +37,7 @@ function Examples({smiles}){
   </div>;
 }
 
-function StructurePreview({entry,site,setSite,builder}){
+function StructurePreview({entry,site,setSite,builder,standalone}){
   const [model,setModel]=useState(null),[error,setError]=useState("");
   useEffect(()=>{
     if(!entry.smiles)return;
@@ -53,11 +54,11 @@ function StructurePreview({entry,site,setSite,builder}){
   },[entry.smiles]);
   if(!model)return <small role="status">{error||"Preparing model…"}</small>;
   const selectable=builder && !entry.smiles.includes(".");
-  return <><BuilderModel mol={model} preview anchor={site} select={selectable?setSite:undefined}/>
+  return <><BuilderModel mol={model} preview={!standalone} anchor={site} select={selectable?setSite:undefined}/>
     {selectable && model.atoms.length>1 && <small>Click an atom to choose where this molecule attaches. {site!=null && <button type="button" onClick={()=>setSite(null)}>Use first available atom</button>}</small>}</>;
 }
 
-export default function ChemicalLibrary({builder=false,actions,build,built,initialQuery="",initialStructure=""}){
+export default function ChemicalLibrary({builder=false,standalone=false,actions,build,built,initialQuery="",initialStructure=""}){
   const [generated,setGenerated]=useState(Boolean(initialStructure));
   const [query,setQuery]=useState(initialStructure||initialQuery),[mode,setMode]=useState("name"),[state,setState]=useState(null);
   useEffect(()=>{if(built){setMode("name");setGenerated(true);setQuery(built.smiles);setActive(null);setSite(null);}},[built]);
@@ -75,7 +76,9 @@ export default function ChemicalLibrary({builder=false,actions,build,built,initi
   },[query,mode,generated]);
   function reset(){setState(null);setActive(null);setSite(null);setPreviewOpen(false);}
   function choose(entry){if(active!==entry){setActive(entry);setSite(null);}}
-  return <div className="chemicalLibrary"><div className="chemicalFields"><MoleculeInput label="Search chemicals" onBuild={mode==="name"?build:undefined} generated={generated} type="search" maxLength={100} value={query} placeholder={mode==="role"?"e.g. reducing agent":"e.g. ethanol or DMP"}
+  return <div className={"chemicalLibrary"+(standalone?" moleculeSearch":"")}>
+    {standalone && active?<ResultHeader title={active.name} action="New molecule search" onEdit={()=>setActive(null)}/>:<>
+    <div className="chemicalFields"><MoleculeInput label="Search chemicals" onBuild={mode==="name"?build:undefined} generated={generated} type="search" maxLength={100} value={query} placeholder={mode==="role"?"e.g. reducing agent":"e.g. ethanol or DMP"}
       onChange={e=>{reset();setGenerated(false);setQuery(e.target.value);}}/>
     <label>Search by <select value={mode} onChange={e=>{reset();setMode(e.target.value);}}>
       <option value="name">Name or synonym</option><option value="role">Chemical role</option></select></label></div>
@@ -86,18 +89,22 @@ export default function ChemicalLibrary({builder=false,actions,build,built,initi
           draggable={builder && !!entry.smiles} onDragStart={e=>{
             e.dataTransfer.setData(fragmentType,JSON.stringify({structure:entry.smiles,element:!!entry.element,site:active===entry?site:null}));
             e.dataTransfer.effectAllowed="copy";
-          }} onFocus={()=>choose(entry)} onMouseEnter={()=>choose(entry)} onClick={()=>choose(entry)}>
+          }} onFocus={standalone?undefined:()=>choose(entry)} onMouseEnter={standalone?undefined:()=>choose(entry)} onClick={()=>choose(entry)}>
           {entry.name}<small>{entry.rules.length?"Planner supported":entry.donor?"Substitution reagent":"Reference only"}</small></button>)}</div>
         {!state.results.length && <small>No matching chemicals. Try another name or role.</small>}</>}
+    </>}
     {active && <div className="chemicalPreview" key={active.name+"|"+active.smiles}>
-      <strong>{active.name}</strong>
+      {!standalone && <strong>{active.name}</strong>}
       {builder && active.smiles && <button type="button" aria-expanded={previewOpen} onClick={()=>setPreviewOpen(!previewOpen)}>{previewOpen?"Hide":"Show"} structure preview</button>}
-      {active.smiles && (!builder || previewOpen) && <StructurePreview entry={active} site={site} setSite={setSite} builder={builder}/>}
+      {active.smiles && (!builder || previewOpen) && <div><StructurePreview entry={active} site={site} setSite={setSite} builder={builder} standalone={standalone}/></div>}
+      <div>
+      {standalone && active.smiles && <p><b>IUPAC name</b> · <MoleculeNames structures={[active.smiles]}/></p>}
       {active.roles.length>0 && <small>{active.roles.join(" · ")}</small>}
       <small>{active.sources.map((s,i)=><span key={s.name}>{i>0?" · ":""}{s.url?<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>:s.name}</span>)}</small>
       {active.rules.length>0 && <small>Planner conditions · {active.rules.map(id=>conditionNames[id]).join(" / ")}</small>}
       {actions?.(active,site)}
       {active.smiles && <Examples smiles={active.smiles}/>}
+      </div>
     </div>}
     <small className="libraryCredit">Chemical roles and names from <a href="https://www.ebi.ac.uk/chebi/about">ChEBI (CC BY 4.0)</a> and compound records from <a href="https://pubchem.ncbi.nlm.nih.gov/">PubChem</a>.</small>
   </div>;

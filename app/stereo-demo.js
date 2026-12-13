@@ -8,7 +8,7 @@ const BondInspector=dynamic(()=>import("./bond-inspector"),{ssr:false});
 function AnalyzerDial({angle,rotation}){
   return <figure className="analyzerDial">
     <svg viewBox="-52 -52 104 104" role="img" aria-label={`Detector view. Analyzer ${signedAngle(angle)}, incoming polarization ${signedAngle(rotation)}`}>
-      <circle r="47" fill="#192c31" stroke="#8a9794"/>
+      <circle r="47" fill="var(--scene)" stroke="var(--rule)"/>
       {Array.from({length:24},(_,i)=><line key={i} y1="-43" y2={i%6===0?-35:-39} stroke="#bdcbc5" transform={`rotate(${15*i})`}/>)}
       <line y1="-40" y2="40" stroke="#aab6b1" strokeDasharray="2 3"/>
       <line y1="-36" y2="36" stroke="#ffce72" strokeWidth="5" transform={`rotate(${rotation})`}/>

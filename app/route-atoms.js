@@ -6,7 +6,7 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
 
-export default function RouteAtoms({model,fraction}){
+export default function RouteAtoms({model,fraction,children}){
   const host=useRef(null),update=useRef(null);
   const savedView=useRef(null),highlight=useRef(null);
   const [which,choose]=useState(null);
@@ -36,7 +36,7 @@ export default function RouteAtoms({model,fraction}){
     try{renderer=new THREE.WebGLRenderer({antialias:true});}
     catch{fail(true);return;}
     fail(false);
-    renderer.setClearColor(0xf2f6f3);
+    renderer.setClearColor(getComputedStyle(container).getPropertyValue("--scene").trim());
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,renderer.domElement);
@@ -45,7 +45,7 @@ export default function RouteAtoms({model,fraction}){
     const sphere=bounds.getBoundingSphere(new THREE.Sphere());
     controls.target.copy(sphere.center);
     const radius=Math.max(2,sphere.radius);
-    camera.position.copy(sphere.center).addScaledVector(savedView.current??new THREE.Vector3(.4,.2,1).normalize().multiplyScalar(3.8),radius);
+    camera.position.copy(sphere.center).addScaledVector(savedView.current??new THREE.Vector3(.4,.2,1).normalize().multiplyScalar(3.1),radius);
     controls.update();
     scene.add(new THREE.HemisphereLight(0xffffff,0x84938e,2));
     const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(3,7,5);scene.add(light);
@@ -54,7 +54,7 @@ export default function RouteAtoms({model,fraction}){
       const obj=new THREE.Mesh(shape,new THREE.MeshStandardMaterial({color}));scene.add(obj);return obj;
     }
     const atoms=model.symbols.map(s=>mesh(ball,elementColor(s)));
-    const selectedMaterial=new THREE.MeshBasicMaterial({color:0x6749a9,side:THREE.BackSide});
+    const selectedMaterial=new THREE.MeshBasicMaterial({color:0xc4a6ff,side:THREE.BackSide});
     const selectedShells=atoms.map(()=>{const shell=new THREE.Mesh(ball,selectedMaterial);shell.visible=false;scene.add(shell);return shell;});
     highlight.current=ids=>{
       const selected=new Set(ids??[]);
@@ -71,7 +71,7 @@ export default function RouteAtoms({model,fraction}){
     });
     const contacts=(model.coordination??[]).map(contact=>{
       const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
-      const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0x367cc2,dashSize:.14,gapSize:.12,transparent:true}));
+      const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0x5caeff,dashSize:.14,gapSize:.12,transparent:true}));
       scene.add(line);return {...contact,line};
     });
     const ray=new THREE.Raycaster();
@@ -93,7 +93,7 @@ export default function RouteAtoms({model,fraction}){
     renderer.domElement.addEventListener("pointerleave",pointerLeave);
     renderer.domElement.addEventListener("pointerdown",pointerDown);
     renderer.domElement.addEventListener("pointerup",pointerUp);
-    const outlines=new THREE.MeshBasicMaterial({color:0x008d79,side:THREE.BackSide});
+    const outlines=new THREE.MeshBasicMaterial({color:0x20bba7,side:THREE.BackSide});
     const halos=(model.reagentAtoms??[]).map(i=>{
       const halo=new THREE.Mesh(ball,outlines);scene.add(halo);return [i,halo];
     });
@@ -104,7 +104,7 @@ export default function RouteAtoms({model,fraction}){
       bonds.get(key)[phase]=order;
     }
     for(const bond of bonds.values()){
-      for(let i=0;i<Math.ceil(Math.max(bond.before,bond.after));i++)bond.sticks.push(mesh(stick,0x81918d));
+      for(let i=0;i<Math.ceil(Math.max(bond.before,bond.after));i++)bond.sticks.push(mesh(stick,0xb1c6dc));
     }
     const activeSites=new Set();
     for(const bond of bonds.values()){
@@ -169,7 +169,7 @@ export default function RouteAtoms({model,fraction}){
           const weight=old*(1-f)+next*f;s.visible=weight>.005;
           s.position.copy(p).lerp(q,.5).addScaledVector(offset,.13*(i-(sticks.length-1)/2));
           s.scale.set(.05*weight,length,.05*weight);s.quaternion.setFromUnitVectors(axis,direction);
-          s.material.color.setHex(old===next?0x81918d:old<next?0x168568:0xb15a39);
+          s.material.color.setHex(old===next?0xb1c6dc:old<next?0x34d399:0xf38863);
         });
       }
       draw();
@@ -196,16 +196,18 @@ export default function RouteAtoms({model,fraction}){
   const inspected=hovered??picked;
   const changing=fraction>0 && fraction<1?valences.flatMap((v,i)=>v.before!==v.after?[i]:[]):[];
   return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">{failed&&<p>3D graphics are unavailable. Choose the projection to inspect this step.</p>}</div>
+    <div className="stageNotes">
+    {children}
     <div className="routeSceneKey" aria-label="Compounds and atom labels">
       {[...(model.participants??[]),...(model.productStructure?[{structure:model.productStructure,atoms:model.productAtoms,target:true}]:[])].map((p,i)=>
         <button type="button" key={i} aria-pressed={which===i} onClick={()=>{
           choose(which===i?null:i);highlight.current?.(which===i?[]:p.atoms);
         }}>{p.target?"Target · ":""}{p.label??<MoleculeName structure={p.structure} fallback={p.target?"Product structure":"Input "+(i+1)}/>}</button>)}
     </div>
-    <small>Select a compound to highlight its atoms in the scene.</small>
+    <small>Select a compound to highlight its atoms. Drag to rotate and scroll to zoom.</small>
     {which!=null && model.participants?.[which]?.changes?.length>0 && <p>{model.participants[which].changes.join(" · ")}</p>}
     {!!model.coordination?.length && <small>Dashed blue bonds show ether oxygen coordination to Mg.</small>}
     {inspected!=null && valences[inspected] && <output>{valences[inspected].name} {inspected+1} · Valence {current(inspected,fraction)} · Usual {valences[inspected].usual}</output>}
     {changing.length>0 && <p className="changingValence"><b>Changing valence</b> · {changing.map(i=>model.symbols[i]+(i+1)+" "+valences[i].before+" → "+valences[i].after).join(" · ")}</p>}
-    </>;
+    </div></>;
 }

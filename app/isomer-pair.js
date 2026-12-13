@@ -12,7 +12,7 @@ export default function PairView({models}){
   const parts=[];
   [left,right].forEach((model,side)=>{
     const positions=side?(torsion?torsion[frame]:aligned?right.positions:initial):left.positions;
-    const color=side?"#b24c28":"#226e77";
+    const color=side?"#f38863":"#2dd4bf";
     const points=positions.map(([x,y,z])=>{
       const [yaw,pitch]=angle, depth=z*Math.cos(yaw)-x*Math.sin(yaw);
       return [210+(side?1:-1)*98*(1-overlap/100)+scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),
