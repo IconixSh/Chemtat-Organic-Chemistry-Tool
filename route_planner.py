@@ -14,10 +14,12 @@ from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
+from standalone_reactions import STANDALONE
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_animation import added_reagent, describe_changes, leaving_groups
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
+COMPONENTS=json.loads(Path(__file__).with_name("reagent_components.json").read_text(encoding="utf8"))
 NAMED = json.loads(Path(__file__).with_name("named_reactions.json").read_text(encoding="utf-8"))
 WORKSHEET_EXAMPLES={}
 for entry in NAMED:
@@ -49,7 +51,14 @@ def priority(group_id):
 RULES = [(group, rule, AllChem.ReactionFromSmarts(rule["smarts"]))
          for group in sorted(CATALOG,key=lambda g:priority(g["id"])) for rule in group["rules"]]
 REAGENT_STRUCTURES={}
-for name,smiles,_,_,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
+REAGENT_NAMES={}
+REAGENT_CONDITIONS={}
+for name,smiles,aliases,_,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
+    if smiles and groups:
+        canonical=Chem.CanonSmiles(smiles)
+        REAGENT_CONDITIONS.setdefault(canonical,set()).update(groups)
+        for label in (name,*aliases):
+            REAGENT_NAMES.setdefault(label.casefold(),set()).add(canonical)
     for group_id in groups:
         REAGENT_STRUCTURES.setdefault(group_id,(name,smiles))
 NAMES = {name: smi for smi, name in COMMON_NAMES.items()}
@@ -304,6 +313,8 @@ def formula(mol):
 
 
 def plan(data):
+    if data.get("mode")=="forward":
+        return apply_conditions(data) if "conditions" in data else forward_products(data)
     if data.get("mode")=="worksheet-scheme":
         row=next((r for r in NAMED if r["name"]==data.get("topic")),None)
         if row is None: raise ValueError("Choose a named reaction.")
@@ -404,6 +415,149 @@ def alternative_reagents(step,partner,allowed,extra):
     return list(alternatives.values())
 
 
+def modeled_step(previous,key,group,rule,inputs,product,name):
+    step=dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
+                      reagentFormula=formula(inputs[1]) if group["id"]=="carboxylate-alkylation" else group["reagentFormula"],
+                      inputFormulas=[formula(m) for m in inputs],productFormula=formula(product),
+                      preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
+                      publication=rule.get("publication"),
+                      rationale=rule.get("why",group.get("why")),reference=group.get("reference"),
+                      name=name,
+                      inputSmiles=[Chem.MolToSmiles(m) for m in inputs],
+                      structures=[drawing(m) for m in inputs],image=drawing(product),
+                      hasBenzene=any(has_benzene_ring(m) for m in (*inputs, product)),
+                      animation=schematic(inputs,product),mechanism=rule.get("mechanism"),
+                      donor=rule.get("donor"),solvent=rule.get("solvent"))
+    if group["id"] in STAGES:
+        step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
+    elif group["id"]=="oxidative-ozonolysis":
+        step["stages"]=ozone_stages(inputs[0],key)
+    elif group["id"]=="dichromate-alcohol":
+        step["stages"]=chromate_stages(inputs[0],key)
+    else:
+        scene=step["animation"]
+        leaving_groups(scene,group["id"])
+        stages=added_reagent(scene,group["id"],reagent_geometry)
+        if stages:
+            step["stages"]=stages
+        else:
+            show_reagent(scene,group["id"])
+    if group["id"]=="carboxylate-alkylation":
+        step.update(mechanism="SN2",mechanismSubstrate=Chem.MolToSmiles(inputs[0]),
+                         donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
+    for scene in [s["model"] for s in step.get("stages",[])] or [step["animation"]]:
+        describe_changes(scene)
+    step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
+    if group["id"]=="ethanolic-base":
+        alkenes=elimination_products(previous)
+        ranks=alkene_preferences(inputs[0],alkenes)
+        step["competingProducts"]=[dict(smiles=s,image=drawing(Chem.MolFromSmiles(s)),**rank)
+                                         for s,rank in ranks.items()]
+    return step
+
+
+def simultaneous_sets():
+    # Only single-operation records with fully identified components can describe a mixture.
+    sets={}
+    for group in CATALOG:
+        formula=group.get("reagentFormula","")
+        if not formula or "→" in formula:
+            continue
+        parts=set(re.split(r"\s*(?:/|,)\s*",formula))
+        if parts and parts.issubset(COMPONENTS):
+            sets[group["id"]]=parts
+    return sets
+
+
+def apply_conditions(data):
+    conditions=data["conditions"]
+    if not isinstance(conditions,list) or any(not isinstance(c,str) for c in conditions):
+        raise ValueError("Select reagents from the search results.")
+    if len(conditions)<=1:
+        return forward_products(dict(data,condition=next(iter(conditions),"")))
+    if data.get("application")=="sequence":
+        stages=[]
+        start=data["reactant"]
+        for index,condition in enumerate(conditions):
+            result=forward_products(dict(data,reactant=start,condition=condition,
+                                         partner=data.get("partner","") if index==0 else ""))
+            outcomes=result["outcomes"]
+            if len(outcomes)!=1:
+                message=(f"Step {index+1} has several modeled outcomes. Choose a product to continue."
+                         if outcomes else f"Step {index+1}: {result['message']}")
+                return dict(stages=stages,outcomes=outcomes,message=message)
+            stages.extend(outcomes)
+            start=outcomes[0]["product"]
+        return dict(stages=stages[:-1],outcomes=stages[-1:],message="Final product after the selected sequence.")
+    if data.get("application")!="together":
+        raise ValueError("Choose together or in sequence.")
+    sets=simultaneous_sets()
+    selected=set()
+    for condition in conditions:
+        if condition.startswith("component:") and condition[10:] in COMPONENTS:
+            selected.add(condition[10:])
+        elif condition in sets:
+            selected.update(sets[condition])
+        else:
+            return dict(outcomes=[],message="This selection has no modeled simultaneous condition. For separate operations, choose the sequence option.")
+    outcomes={}
+    for key,parts in sets.items():
+        if parts==selected:
+            for step in forward_products(dict(data,condition=key))["outcomes"]:
+                outcomes.setdefault((step["product"],step["reagent"]),step)
+    return dict(outcomes=list(outcomes.values()),message=None if outcomes else
+                "No modeled reaction matches this mixture and starting material.")
+
+
+def forward_products(data):
+    substrate=resolve(data.get("reactant"))
+    start=Chem.MolToSmiles(substrate)
+    supplied=data.get("partner","").strip()
+    known=REAGENT_NAMES.get(supplied.casefold(),set())
+    if len(known)>1:
+        raise ValueError("This reagent name matches several structures. Choose a specific compound from the library.")
+    partner=Chem.MolFromSmiles(next(iter(known))) if known else None
+    if supplied and partner is None:
+        parser=Chem.SmilesParserParams()
+        parser.parseName=False
+        parsed=Chem.MolFromSmiles(supplied,parser)
+        partner=parsed if parsed and Chem.MolToSmiles(parsed) in REAGENT_CONDITIONS else resolve(supplied)
+    partner_key=Chem.MolToSmiles(partner) if partner else None
+    matched_conditions=REAGENT_CONDITIONS.get(partner_key,set())
+    condition=data.get("condition")
+    allowed={group["id"] for group in CATALOG}
+    standalone=isinstance(condition,str) and condition.startswith("component:")
+    if standalone:
+        component=COMPONENTS.get(condition.removeprefix("component:"))
+        if not component:
+            raise ValueError("Choose an individual reagent from the search results.")
+        allowed=set(component[1:])
+    elif condition:
+        if not isinstance(condition,str) or condition not in allowed:
+            raise ValueError("Choose a modeled reagent condition.")
+        allowed={condition}
+    elif partner is None:
+        raise ValueError("Choose a reagent or enter a second molecule.")
+    outcomes=[]
+    seen=set()
+    for key,group,rule,inputs,product in possible(substrate,partner,allowed,STANDALONE if standalone else None):
+        if partner is not None and group["id"] not in matched_conditions and (len(inputs)!=2 or
+                Chem.MolToSmiles(inputs[1] if inputs[0] is substrate else inputs[0])!=partner_key):
+            continue
+        pair=(key,rule.get("reagent",group["reagent"]))
+        if key==start or pair in seen:
+            continue
+        seen.add(pair)
+        step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
+        step["selectionReason"]="The inputs match this single-step transformation under the indicated conditions."
+        outcomes.append(step)
+        if len(outcomes)==12:
+            return dict(outcomes=outcomes,message="Showing the first 12 modeled outcomes. Select a specific condition to narrow the results.")
+    if standalone and not outcomes:
+        return dict(outcomes=[],message=f"No standalone transformation is modeled for {component[0]} with these inputs.")
+    return dict(outcomes=outcomes,message=None if outcomes else "No modeled reaction matches these inputs. Other chemistry may be possible.")
+
+
 def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
     queue=deque([(start,0)]);parent={start:None}
     retained={start:set(range(Chem.MolFromSmiles(start).GetNumAtoms()))}
@@ -428,43 +582,8 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
                 steps=[]
                 while key!=start:
                     previous,group,rule,inputs,product=parent[key]
-                    steps.append(dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
-                                      reagentFormula=formula(inputs[1]) if group["id"]=="carboxylate-alkylation" else group["reagentFormula"],
-                                      inputFormulas=[formula(m) for m in inputs],productFormula=formula(product),
-                                      preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
-                                      publication=rule.get("publication"),
-                                      rationale=rule.get("why",group.get("why")),reference=group.get("reference"),
-                                      name=data["target"] if key==goal else DISPLAY.get(key,key),
-                                      inputSmiles=[Chem.MolToSmiles(m) for m in inputs],
-                                      structures=[drawing(m) for m in inputs],image=drawing(product),
-                                      hasBenzene=any(has_benzene_ring(m) for m in (*inputs, product)),
-                                      animation=schematic(inputs,product),mechanism=rule.get("mechanism"),
-                                      donor=rule.get("donor"),solvent=rule.get("solvent")))
-                    if group["id"] in STAGES:
-                        steps[-1]["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
-                    elif group["id"]=="oxidative-ozonolysis":
-                        steps[-1]["stages"]=ozone_stages(inputs[0],key)
-                    elif group["id"]=="dichromate-alcohol":
-                        steps[-1]["stages"]=chromate_stages(inputs[0],key)
-                    else:
-                        scene=steps[-1]["animation"]
-                        leaving_groups(scene,group["id"])
-                        stages=added_reagent(scene,group["id"],reagent_geometry)
-                        if stages:
-                            steps[-1]["stages"]=stages
-                        else:
-                            show_reagent(scene,group["id"])
-                    if group["id"]=="carboxylate-alkylation":
-                        steps[-1].update(mechanism="SN2",mechanismSubstrate=Chem.MolToSmiles(inputs[0]),
-                                         donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
-                    for scene in [s["model"] for s in steps[-1].get("stages",[])] or [steps[-1]["animation"]]:
-                        describe_changes(scene)
-                    steps[-1]["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
-                    if group["id"]=="ethanolic-base":
-                        alkenes=elimination_products(previous)
-                        ranks=alkene_preferences(inputs[0],alkenes)
-                        steps[-1]["competingProducts"]=[dict(smiles=s,image=drawing(Chem.MolFromSmiles(s)),**rank)
-                                                         for s,rank in ranks.items()]
+                    name=data["target"] if key==goal else DISPLAY.get(key,key)
+                    steps.append(modeled_step(previous,key,group,rule,inputs,product,name))
                     key=previous
                 return dict(steps=steps[::-1],visited=len(parent))
             if len(parent)>=MAX_VISITED:

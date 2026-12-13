@@ -112,14 +112,19 @@ export default function Builder({useMolecule,sendToWorkspace,requestedDestinatio
     </fieldset>
     {error && <p role="alert">{error}</p>}
     {mol && <><p><b>IUPAC name</b> <span role="status">{name}</span></p>
-      <label>Reaction<select value={reaction} onChange={e=>setReaction(e.target.value)}>
-        <option>Compare pathways</option><option>SN1</option><option>SN2</option><option>E1</option><option>E2</option></select></label>
       <label>Use built molecule in<select value={destination} onChange={e=>choose(e.target.value)}>
         {[["stereochemistry:a","Stereochemistry · molecule A"],["stereochemistry:b","Stereochemistry · molecule B"],
           ["organic-synthesis:reactant","Organic synthesis · starting material"],["organic-synthesis:target","Organic synthesis · target"],
+          ["organic-synthesis:forward-reactant","Try a reaction · starting material"],["organic-synthesis:forward-partner","Try a reaction · second molecule"],
           ["organic-synthesis:partner","Organic synthesis · coupling partner"],["structural-isomerism","Structural isomerism · tautomers"],
+          ...(requestedDestination?.endsWith(":library")?[[requestedDestination,"Chemical library search"]]:[]),
+          ...(requestedDestination==="substitution-elimination:substrate"?[[requestedDestination,"Substitution / elimination · substrate"]]:[]),
           ["molecule-search","Molecule search"]].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <button disabled={busy} onClick={()=>{sendToWorkspace(destination,mol.smiles,name);choose(null);}}>Use built molecule</button>
-      <button className="primary" disabled={busy} onClick={()=>useMolecule(mol.smiles,reaction)}>Use molecule in reaction conditions</button></>}
+      {useMolecule && <>
+        <label>Reaction<select value={reaction} onChange={e=>setReaction(e.target.value)}>
+        <option>Compare pathways</option><option>SN1</option><option>SN2</option><option>E1</option><option>E2</option></select></label>
+        <button className="primary" disabled={busy} onClick={()=>useMolecule(mol.smiles,reaction)}>Use molecule in reaction conditions</button>
+      </>}</>}
   </div></div></section>;
 }

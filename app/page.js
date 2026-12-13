@@ -265,10 +265,12 @@ const destinations=[...workspaces,...isomerTopics];
 export default function Page(){
   const [form,setForm]=useState(initial),[result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [mode,setMode]=useState("home"),[visited,visit]=useState(false);
+  const [builderFromPredictor,setBuilderFromPredictor]=useState(false);
   useEffect(()=>{
-    const read=()=>{
+    const read=event=>{
       const id=window.location.hash.slice(1);
       const destination=destinations.some(w=>w.id===id)?id:"home";
+      setBuilderFromPredictor(destination==="molecule-builder" && Boolean(event?.oldURL) && new URL(event.oldURL).hash==="#substitution-elimination");
       setMode(destination);
       if(destination!=="home")visit(true);
     };
@@ -280,11 +282,16 @@ export default function Page(){
   const [pair,setPair]=useState({a:"",b:""}),[buildSlot,setBuildSlot]=useState(null);
   const setStructure=(k,value,generated=false)=>setPair(prev=>({...prev,[k]:value,generated:{...prev.generated,[k]:generated}}));
   const [routeInput,setRouteInput]=useState(null),[tautomer,setTautomer]=useState(null),[libraryQuery,setLibraryQuery]=useState({});
+  const [predictorLibrary,setPredictorLibrary]=useState(null);
   const [plannerVisited,visitPlanner]=useState(false);
   useEffect(()=>{if(mode==="organic-synthesis")visitPlanner(true);},[mode]);
   function openBuilder(destination){setBuildSlot(destination);navigate("molecule-builder");}
   function sendBuilt(destination,smiles,name){
     const [workspace,slot]=destination.split(":");
+    if(workspace==="substitution-elimination"){
+      if(slot==="library")setPredictorLibrary({smiles});
+      else{setForm(prev=>({...prev,substrate:smiles,generatedSubstrate:true}));setResult(null);setError("");}
+    }
     if(workspace==="organic-synthesis")setRouteInput({slot,smiles});
     if(workspace==="stereochemistry")setStructure(slot,smiles,true);
     if(workspace==="structural-isomerism")setTautomer(smiles);
@@ -304,18 +311,18 @@ export default function Page(){
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"}><header className="masthead"><strong><a className="workspaceHome" href="#home">← Workspace index</a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
   <h1>{destinations.find(w=>w.id===mode)?.name}</h1>
-  {mode==="molecule-search" && <ChemicalLibrary {...libraryQuery}/>}
+  {mode==="molecule-search" && <ChemicalLibrary {...libraryQuery} build={()=>openBuilder("molecule-search")}/>}
   {isomerism && <><nav className="isomerChoices" aria-label="Isomerism topics">{["stereochemistry","structural-isomerism"].map(id=><a key={id} href={"#"+id} aria-current={mode===id?"page":undefined}>{destinations.find(w=>w.id===id).name}</a>)}</nav>
     {mode==="isomerism" && <p>Compare how atoms are connected in structural isomers, or how the same connectivity can give different arrangements in space in stereoisomers.</p>}
     {mode==="structural-isomerism" && <Tautomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}
-  {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>
-    <ChemicalLibrary actions={entry=>entry.smiles && <div className="libraryActions"><button type="button" onClick={()=>fromBuilder(entry.smiles,"Compare pathways")}>Use as predictor substrate</button>
+  {mode==="substitution-elimination" && <details className="workspaceLibrary" open={predictorLibrary?true:undefined}><summary>Search the chemical library</summary>
+    <ChemicalLibrary built={predictorLibrary} build={()=>openBuilder("substitution-elimination:library")} actions={entry=>entry.smiles && <div className="libraryActions"><button type="button" onClick={()=>fromBuilder(entry.smiles,"Compare pathways")}>Use as predictor substrate</button>
       <button type="button" disabled={!entry.donor} onClick={()=>{setForm({...form,nucleophile:entry.name,nucleophileSmiles:entry.smiles});setResult(null);setError("");navigate("substitution-elimination");}}>Use as nucleophile</button>
       {!entry.donor && <small>No single supported donor site in this structure.</small>}</div>}/>
   </details>}
   {mode==="stereochemistry" && <><StereoCompare values={pair} change={setStructure} build={k=>openBuilder("stereochemistry:"+k)}/><StereoDemo/></>}
   {(mode==="organic-synthesis" || plannerVisited) && <div hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={slot=>openBuilder("organic-synthesis:"+slot)}/></div>}
-  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={fromBuilder} requestedDestination={buildSlot} sendToWorkspace={sendBuilt}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><label>Substrate <small>IUPAC name or SMILES</small><MoleculeInput generated={form.generatedSubstrate} required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value,generatedSubstrate:false})}/></label>
+  <div hidden={mode!=="molecule-builder"}><Builder useMolecule={builderFromPredictor?fromBuilder:undefined} requestedDestination={buildSlot} sendToWorkspace={sendBuilt}/></div><div hidden={mode!=="substitution-elimination"}><div className="grid"><form onSubmit={predict}><h2>Reaction conditions</h2><MoleculeInput label="Substrate" placeholder="IUPAC name or SMILES" onBuild={()=>openBuilder("substitution-elimination:substrate")} generated={form.generatedSubstrate} required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value,generatedSubstrate:false})}/>
   <label>Reaction<select value={form.reaction||"Compare pathways"} onChange={e=>setForm({...form,reaction:e.target.value})}>{["Compare pathways","SN1","SN2","E1","E2"].map(v=><option key={v}>{v}</option>)}</select></label>
   {Object.entries(options).map(([key,values])=><label key={key}>{key==="strength"?(form.reaction?.startsWith("E")?"Base strength":"Nucleophile strength"):key==="nucleophile"&&form.reaction?.startsWith("E")?"Base":key}<select value={form[key]} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}>{key==="nucleophile" && form.nucleophileSmiles && !values.includes(form.nucleophile) && <option>{form.nucleophile}</option>}{values.map(v=><option key={v}>{v}</option>)}</select></label>)}
   <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></form>

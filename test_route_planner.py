@@ -10,6 +10,73 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_combined_reagents(self):
+        def apply(start, conditions, application="together"):
+            return plan(dict(mode="forward",reactant=start,conditions=["component:"+c for c in conditions],application=application))
+        for mixture in [["Ni","H₂"],["H₂","Ni"]]:
+            step,=apply("ethene",mixture)["outcomes"]
+            self.assertEqual(step["product"],"CC")
+        self.assertFalse(apply("ethene",["Ni","H₂","Mg"])["outcomes"])
+        sequence=["Mg","CH₃CHO","H₂O"]
+        self.assertFalse(apply("bromobenzene",sequence)["outcomes"])
+        result=apply("bromobenzene",sequence,"sequence")
+        self.assertEqual(len(result["stages"]),2)
+        self.assertEqual(result["outcomes"][0]["product"],"CC(O)c1ccccc1")
+        stopped=apply("bromobenzene",["Mg","H₂O","CH₃CHO"],"sequence")
+        self.assertFalse(stopped["outcomes"])
+        self.assertIn("Step 3",stopped["message"])
+
+    def test_together_matches_preset_in_either_order(self):
+        from rdkit import Chem
+        for substrate,condition,pair,product in [
+            ("bromobenzene","grignard-formation",["Mg","(C₂H₅)₂O"],"Br[Mg]c1ccccc1"),
+            ("Cc1ccc(Br)cc1","grignard-formation",["Mg","(C₂H₅)₂O"],"Cc1ccc([Mg]Br)cc1"),
+            ("CCBr","grignard-formation",["Mg","(C₂H₅)₂O"],"CC[Mg]Br"),
+            ("CCI","grignard-formation",["Mg","(C₂H₅)₂O"],"CC[Mg]I"),
+            ("CCBr","iodide",["NaI","(CH₃)₂CO"],"CCI"),
+            ("CCBr","ethoxide",["C₂H₅ONa","C₂H₅OH"],"CCOCC"),
+            ("C#C","hydrogen",["H₂","Pd–C"],"CC"),
+            ("c1ccccc1","benzene-bromination",["Br₂","FeBr₃"],"Brc1ccccc1"),
+        ]:
+            with self.subTest(substrate=substrate,condition=condition):
+                def outcomes(conditions):
+                    result=plan(dict(mode="forward",reactant=substrate,conditions=conditions,application="together"))
+                    return {step["product"] for step in result["outcomes"]}
+                expected=outcomes([condition])
+                self.assertIn(Chem.CanonSmiles(product),expected)
+                for order in (pair,pair[::-1]):
+                    self.assertEqual(outcomes(["component:"+c for c in order]),expected)
+        for substrate in ("benzene","Fc1ccccc1","Oc1ccc(Br)cc1"):
+            self.assertFalse(plan(dict(mode="forward",reactant=substrate,condition="grignard-formation"))["outcomes"])
+
+    def test_grignard_components_stop_at_intermediates(self):
+        from rdkit import Chem
+        start="Brc1ccccc1"
+        for component,expected in [("Mg","Br[Mg]c1ccccc1"),
+                                   ("CH₃CHO","CC(O[Mg]Br)c1ccccc1"),
+                                   ("H₂O","CC(O)c1ccccc1")]:
+            outcome,=plan(dict(mode="forward",reactant=start,condition="component:"+component))["outcomes"]
+            start=outcome["product"]
+            self.assertEqual(start,Chem.CanonSmiles(expected))
+        for component in ["CH₃CHO","H₂O","(C₂H₅)₂O"]:
+            prediction=plan(dict(mode="forward",reactant="Brc1ccccc1",condition="component:"+component))
+            self.assertFalse(prediction["outcomes"])
+        quench,=plan(dict(mode="forward",reactant="Br[Mg]c1ccccc1",condition="component:H₂O"))["outcomes"]
+        self.assertEqual(quench["product"],"c1ccccc1")
+
+    def test_forward_condition_and_partner(self):
+        for fields, expected in [
+            (dict(reactant="ethene",condition="nickel-hydrogenation"),"CC"),
+            (dict(reactant="ethanol",partner="ethanoic acid"),"CCOC(C)=O"),
+            (dict(reactant="bromoethane",partner="NaOH"),"CCO"),
+        ]:
+            with self.subTest(fields=fields):
+                outcomes=plan(dict(mode="forward",**fields))["outcomes"]
+                self.assertTrue(any(s["product"]==expected and s["animation"] and s["reagentFormula"] for s in outcomes))
+        self.assertFalse(plan(dict(mode="forward",reactant="ethene",partner="methane",condition="nickel-hydrogenation"))["outcomes"])
+        with self.assertRaises(ValueError):
+            plan(dict(mode="forward",reactant="ethene"))
+
     def test_leaving_groups_stay_visible_and_keep_internal_bonds(self):
         for start,target,group,name in [
             ("CCBr","CCO","hydroxide","Bromide"),("N#[N+]c1ccccc1","Oc1ccccc1","diazo-oh","Nitrogen"),

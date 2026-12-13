@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useId,useState} from "react";
 
 const cache=new Map(), pending=new Map(), queue=[];
 let running=false;
@@ -52,9 +52,15 @@ export function MoleculeNames({structures}){
   if(!structures.length)return "Structures unavailable";
   return structures.map((s,i)=><span key={i}>{i>0?" · ":""}<MoleculeName structure={s}/></span>);
 }
-export function MoleculeInput({generated,value,placeholder,...props}){
+export function MoleculeInput({generated,value,placeholder,label,onBuild,...props}){
   const name=useName(generated?value:null);
-  return <input {...props} value={generated?(name??""):value}
+  const id=useId();
+  const input=<input id={id} {...props} value={generated?(name??""):value}
     required={props.required && !(generated && value)}
     placeholder={generated && value?(name===null?"Structure selected · name unavailable":"Finding IUPAC name…"):placeholder}/>;
+  if(!label)return input;
+  return <div className="moleculeField"><label htmlFor={id}>{label}</label>
+    <div className="moleculeFieldControl">{input}
+      {onBuild && <button type="button" className="fieldBuilder" onClick={onBuild}>Build molecule</button>}
+    </div></div>;
 }

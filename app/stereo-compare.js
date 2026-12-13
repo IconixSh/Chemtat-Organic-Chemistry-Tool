@@ -15,9 +15,8 @@ export default function StereoCompare({values,change,build}){
     finally{setBusy(false);}
   }
   return <section><h2>Compare stereoisomers in 3D</h2><form onSubmit={check}><fieldset disabled={busy}>
-    {["a","b"].map(k=><div key={k}><label>Molecule {k.toUpperCase()}{k==="b"?" (optional)":""}<MoleculeInput generated={values.generated?.[k]} required={k==="a"} maxLength={160}
-      placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/></label>
-      <button type="button" onClick={()=>build(k)}>Build molecule {k.toUpperCase()}</button></div>)}
+    {["a","b"].map(k=><MoleculeInput key={k} label={"Molecule "+k.toUpperCase()+(k==="b"?" (optional)":"")} onBuild={()=>build(k)} generated={values.generated?.[k]} required={k==="a"} maxLength={160}
+      placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/>)}
     <button>{busy?"Comparing…":"Compare or find mirror image"}</button>
     <div aria-label="Examples">{[
       ["Enantiomers · butan-2-ol","C[C@H](O)CC","C[C@@H](O)CC"],

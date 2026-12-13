@@ -1,6 +1,7 @@
 "use client";
 import {MoleculeInput,MoleculeName,MoleculeNames} from "./molecule-name";
 import {useEffect,useRef,useState} from "react";
+import ConditionPicker from "./condition-picker";
 import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
 import Resonance from "./resonance";
@@ -148,19 +149,21 @@ function NamedScheme({name}){
   return result.steps.map((step,i)=><ReactionScheme key={i} step={step}/>);
 }
 
-function RouteStep({step,number,MechanismViewer}){
+function RouteStep({step,number,MechanismViewer,forward=false,onContinue}){
   const [showReason,setShowReason]=useState(false),[expanded,expand]=useState(number===1);
-  return <li><h3>{number}. {step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><MoleculeName structure={step.product}/></p>
+  const reasonId=(forward?"forward-reason-":"reason-")+number;
+  return <li><h3>{!forward && number+". "}{step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><MoleculeName structure={step.product}/></p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
     {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
+    {onContinue && <button type="button" onClick={()=>onContinue(step.product)}>Use product as starting material</button>}
     <Precedent reactant={step.reactant} target={step.product}/>
     <div className="routeStepOptions">
-    <ReactionScheme step={step} onReason={()=>setShowReason(!showReason)} expanded={showReason} reasonId={`reason-${number}`}/>
-    <aside className="routeAlternatives"><strong>Alternative reagents</strong>
+    <ReactionScheme step={step} onReason={()=>setShowReason(!showReason)} expanded={showReason} reasonId={reasonId}/>
+    {!forward && <aside className="routeAlternatives"><strong>Alternative reagents</strong>
       {step.alternatives?.length?step.alternatives.map(a=><details key={a.reagent}><summary>{a.reagent}</summary>{a.rationale}</details>):<p>No other enabled reagent gives this product in one modeled step.</p>}
-    </aside></div>
-    <div id={`reason-${number}`} hidden={!showReason}><strong>{step.preference??step.evidence}</strong><p>{step.rationale??step.title} {step.selectionReason} {step.reference && <a href={step.reference}>Reaction background</a>}</p></div>
+    </aside>}</div>
+    <div id={reasonId} hidden={!showReason}><strong>{step.preference??step.evidence}</strong><p>{step.rationale??step.title} {step.selectionReason} {step.reference && <a href={step.reference}>Reaction background</a>}</p></div>
     {step.hasBenzene && <Resonance/>}
     {!!step.competingProducts?.length && <section className="productComparison" aria-label="Competing alkenes">{step.competingProducts.map(p=>
       <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt="Competing alkene structure"/></summary>
@@ -170,6 +173,46 @@ function RouteStep({step,number,MechanismViewer}){
   </li>;
 }
 
+function ForwardReaction({MechanismViewer,built,build}){
+  const [form,setForm]=useState({reactant:"",partner:"",conditions:[],application:"together"});
+  const [result,show]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  function change(key,value,generated=false){
+    setForm(prev=>({...prev,[key]:value,generated:{...prev.generated,[key]:generated}}));
+    show(null);setError("");
+  }
+  useEffect(()=>{
+    if(["forward-reactant","forward-partner"].includes(built?.slot))change(built.slot.slice(8),built.smiles,true);
+  },[built]);
+  async function submit(event){
+    event.preventDefault();setBusy(true);setError("");show(null);
+    try{show(await post("/api/plan",{...form,mode:"forward"}));}
+    catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
+    <legend>Try a reaction</legend>
+    {[["reactant","Starting material"],["partner","Second molecule (optional)"]].map(([key,label])=>
+      <MoleculeInput key={key} label={label} onBuild={()=>build("forward-"+key)} required={key==="reactant"} maxLength={160} placeholder="IUPAC name or SMILES"
+        generated={form.generated?.[key]} value={form[key]} onChange={e=>change(key,e.target.value)}/>)}
+    <ConditionPicker value={form.conditions} onChange={value=>change("conditions",value)}/>
+    {form.conditions.length>1 && <label>Apply reagents<select value={form.application} onChange={e=>change("application",e.target.value)}>
+      <option value="together">Together</option><option value="sequence">One after another, in the order shown</option></select></label>}
+    <details><summary>Choose from the chemical library</summary><ChemicalLibrary build={()=>build("forward-library")} built={built?.slot==="forward-library"?built:null} actions={entry=><div className="libraryActions">
+      {entry.smiles && <button type="button" onClick={()=>change("partner",entry.smiles,true)}>Use as second molecule</button>}
+      {entry.rules.map(id=><button type="button" key={id} onClick={()=>change("conditions",[...form.conditions,id])}>Use {catalog.find(c=>c.id===id).reagent}</button>)}
+    </div>}/></details>
+    <button className="primary">{busy?"Predicting…":"Predict products"}</button>
+  </fieldset></form><section className="analysis" aria-busy={busy}><h2>Possible products</h2>
+    {!result && !error && <p>Choose a starting material and either a reagent condition or a second molecule. Each result shows one possible reaction under the indicated conditions.</p>}
+    {error && <p role="alert">{error}</p>}{result?.message && <p role="status">{result.message}</p>}
+    {result?.stages?.length>0 && <ol className="routeSteps">{result.stages.map((step,i)=><RouteStep key={i} step={step} number={i+1} MechanismViewer={MechanismViewer}/>)}</ol>}
+    {!!result?.outcomes.length && <ul className="routeSteps">{result.outcomes.map((step,i)=><RouteStep key={step.product+step.reagent} step={step}
+      number={i+1} forward onContinue={product=>{setForm({reactant:product,partner:"",conditions:[],application:"together",generated:{reactant:true}});show(null);}} MechanismViewer={MechanismViewer}/>)}</ul>}
+  </section></div>;
+}
+
+const synthesisTabs=[["planner","Plan a synthesis"],["forward","Try a reaction"],["named","Search named reactions"]];
+
 export default function RoutePlanner({MechanismViewer,built,build}){
   const [tab,setTab]=useState("planner");
   const [topic,chooseTopic]=useState(""),[filter,filterTopics]=useState("");
@@ -178,7 +221,7 @@ export default function RoutePlanner({MechanismViewer,built,build}){
   const selected=matches.find(r=>r.name===topic)??matches[0];
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
-  useEffect(()=>{if(built){change(built.slot,built.smiles,true);setTab("planner");}},[built]);
+  useEffect(()=>{if(built?.slot.startsWith("forward-"))setTab("forward");else if(built){if(built.slot!=="library")change(built.slot,built.smiles,true);setTab("planner");}},[built]);
   const active=useRef(null);
   useEffect(()=>()=>active.current?.abort(),[]);
   function change(key,value,generated=false){setForm(prev=>({...prev,[key]:value,generated:{...prev.generated,[key]:generated}}));setError("");setResult(null);}
@@ -190,16 +233,17 @@ export default function RoutePlanner({MechanismViewer,built,build}){
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
   return <><div className="synthesisTabs" role="tablist" aria-label="Organic synthesis">
-    {[["planner","Plan a synthesis"],["named","Search named reactions"]].map(([id,label])=>
+    {synthesisTabs.map(([id,label],i)=>
       <button key={id} type="button" id={id+"-tab"} role="tab" aria-selected={tab===id}
         aria-controls={id+"-panel"} tabIndex={tab===id?0:-1} onClick={()=>setTab(id)}
         onKeyDown={e=>{
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();
-          const next=e.key==="Home"?"planner":e.key==="End"?"named":id==="planner"?"named":"planner";
+          const next=e.key==="Home"?"planner":e.key==="End"?"named":synthesisTabs[(i+(e.key==="ArrowLeft"?2:1))%3][0];
           setTab(next);document.getElementById(next+"-tab").focus();
         }}>{label}</button>)}
   </div>
+  <div role="tabpanel" aria-labelledby="forward-tab" id="forward-panel" hidden={tab!=="forward"}><ForwardReaction MechanismViewer={MechanismViewer} built={built} build={build}/></div>
   <div role="tabpanel" aria-labelledby="named-tab" id="named-panel" hidden={tab!=="named"}>
     <label>Search by reaction name<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)} placeholder="e.g. Grignard"/></label>
     {selected?<><label>Matching reactions<select value={selected.name} onChange={e=>chooseTopic(e.target.value)}>
@@ -215,12 +259,12 @@ export default function RoutePlanner({MechanismViewer,built,build}){
   <div className="grid routePlanner"><form onSubmit={submit}><fieldset disabled={busy}>
     <legend>Route conditions</legend>
     {[["target","Target product"],["reactant","Starting material"],["partner","Coupling partner (optional)"]].map(([key,label])=>
-      <label key={key}>{label}<MoleculeInput generated={form.generated?.[key]} placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/><button type="button" onClick={()=>build(key)}>Build {label.toLowerCase()}</button></label>)}
+      <MoleculeInput key={key} label={label} onBuild={()=>build(key)} generated={form.generated?.[key]} placeholder="IUPAC name or SMILES" maxLength={160} required={key!=="partner"} value={form[key]} onChange={e=>change(key,e.target.value)}/>)}
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     <fieldset><legend>Reagent library</legend>
       <p>{form.reagents===undefined?"The planner can choose any modeled library condition.":"Selected reagents: "+[...form.reagents.map(id=>catalog.find(g=>g.id===id).reagent),...(form.libraryReagents??[]).map(r=>r.name)].filter(Boolean).join(", ")}</p>
       {form.reagents!==undefined && <button type="button" onClick={()=>{setForm({...form,reagents:undefined,libraryReagents:[]});setResult(null);setError("");}}>Use full library</button>}
-      <ChemicalLibrary actions={entry=><div className="libraryActions">
+      <ChemicalLibrary build={()=>build("library")} built={built?.slot==="library"?built:null} actions={entry=><div className="libraryActions">
         {entry.rules.map(id=><button type="button" key={id} disabled={form.reagents?.includes(id)}
           onClick={()=>change("reagents",[...(form.reagents??[]),id])}>Use {catalog.find(g=>g.id===id).reagent}</button>)}
         {entry.donor && <button type="button" onClick={()=>{setForm({...form,reagents:form.reagents??[],libraryReagents:[...(form.libraryReagents??[]).filter(r=>r.smiles!==entry.smiles),{name:entry.name,smiles:entry.smiles}]});setResult(null);setError("");}}>Use as substitution reagent</button>}
