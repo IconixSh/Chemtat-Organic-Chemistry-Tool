@@ -20,6 +20,23 @@ class RoutePlannerTests(unittest.TestCase):
         self.assertEqual([s["reactant"] for s in steps[1:]],[s["product"] for s in steps[:-1]])
         for step in steps:
             self.assertTrue(step["animation"]["spatial"])
+        from molecule_builder import name_for
+        self.assertEqual([name_for(step["product"]) for step in steps],
+                         ["phenylmagnesium bromide","bromido(1-phenylethanolato)magnesium","1-phenylethanol"])
+        for step in steps[:2]:
+            scene=step["animation"]
+            self.assertEqual(len(scene["coordination"]),2)
+            for contact in scene["coordination"]:
+                self.assertEqual(scene["symbols"][contact["donor"]],"O")
+                self.assertEqual(scene["symbols"][contact["metal"]],"Mg")
+                self.assertFalse(any({a,b}=={contact["metal"],contact["donor"]} for a,b,_ in scene["after"]))
+        scene=steps[-1]["animation"]
+        water=next(p for p in scene["participants"] if p.get("label")=="Water · proton donor")
+        oxygen,proton,_=water["atoms"]
+        self.assertIn([oxygen,proton,1],scene["before"])
+        self.assertNotIn([oxygen,proton,1],scene["after"])
+        self.assertTrue(any(proton in (a,b) and oxygen not in (a,b) for a,b,_ in scene["after"]))
+        self.assertTrue(all(p is not None for p in scene["start"]+scene["end"]))
         with self.assertRaisesRegex(ValueError,"step 2"):
             plan(dict(mode="forward",reactant="bromobenzene",groups=[groups[0],[]]))
 

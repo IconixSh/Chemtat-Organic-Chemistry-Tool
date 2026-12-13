@@ -6,6 +6,7 @@ import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
 import Resonance from "./resonance";
 import ChemicalLibrary from "./chemical-library";
+import {elementColor} from "./element-colors";
 import RouteAtoms from "./route-atoms";
 
 async function post(path,body,signal){
@@ -18,6 +19,7 @@ async function post(path,body,signal){
 function BondAnimation({step,sequence=false}){
   const [projection,setProjection]=useState(false);
   const [t,seek]=useState(0),[playing,play]=useState(false);
+  const [held,hold]=useState(false);
   const panel=useRef(null);
   const [enlarged,enlarge]=useState(false);
   useEffect(()=>{
@@ -26,14 +28,19 @@ function BondAnimation({step,sequence=false}){
     return ()=>document.removeEventListener("fullscreenchange",sync);
   },[]);
   const count=step.stages?.length??1;
-  const duration=sequence?100*count:100;
+  const duration=sequence || count>1?100*count:100;
   useEffect(()=>{
     if(!playing)return;
     if(t>=duration){play(false);return;}
-    const timer=setTimeout(()=>seek(Math.min(duration,t+1)),35);
+    const timer=setTimeout(()=>{
+      const boundary=(Math.floor(t/100)+1)*100;
+      const next=Math.min(duration,t+1,boundary);
+      seek(next);
+      if(next===boundary && next<duration){play(false);hold(true);}
+    },35);
     return ()=>clearTimeout(timer);
-  },[t,playing,duration]);
-  const stageNumber=Math.min(count-1,Math.floor(t*count/duration));
+  },[t,playing,duration,sequence]);
+  const stageNumber=Math.min(count-1,Math.floor(t*count/duration))-(held?1:0);
   const stage=step.stages?.[stageNumber];
   const model=stage?.model??step.animation;
   const f=t*count/duration-stageNumber,{start,end,symbols,before,after}=model;
@@ -58,8 +65,9 @@ function BondAnimation({step,sequence=false}){
     {sequence && <h3>{stage.label}</h3>}
     <div className="routeAnimTools"><strong>{stage?.reagent??step.reagent}</strong>
     {typeof document!=="undefined" && document.fullscreenEnabled && <button onClick={()=>enlarged?document.exitFullscreen():panel.current?.requestFullscreen() }>{enlarged?"Exit full screen":"Full screen"}</button>}</div>
-    {stage && <div className="routeStageTabs">{step.stages.map((s,i)=><button key={s.label} aria-pressed={stageNumber===i} onClick={()=>{play(false);seek(i*duration/count);}}>{i+1}. {s.label}</button>)}</div>}
+    {stage && <div className="routeStageTabs">{step.stages.map((s,i)=><button key={s.label} aria-pressed={stageNumber===i} onClick={()=>{play(false);hold(false);seek(i*duration/count);}}>{i+1}. {s.label}</button>)}</div>}
     <p>{stage?.action??model.action??step.rationale}</p>
+    {(stage?.roles??step.reagentRoles)?.length>0 && <details><summary>Reagents and conditions for this step</summary><ul>{(stage?.roles??step.reagentRoles).map((r,i)=><li key={i}><b>{r.name}</b> · {r.formula} · {r.role}</li>)}</ul></details>}
     {model.annotations?.filter(n=>n.detail).map(n=><p key={n.atom}><b>{n.label}.</b> {n.detail}</p>)}
     {!!model.reagentAtoms?.length && <small>{model.contextReagent?`Teal marks ${model.contextReagent}. Gold marks the atoms whose bonding changes. The reagent is shown for context because its individual transfers are unresolved.`:"Teal marks atoms from the reagent or partner. Gold marks reacting substrate atoms."}</small>}
     <button onClick={()=>setProjection(!projection)}>{projection?"Show 3D atoms":"Show projected bonds"}</button>
@@ -77,11 +85,11 @@ function BondAnimation({step,sequence=false}){
         })}</g>;
       })}
       {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
-        <circle cx={x} cy={y} r="8" fill="#faf8ee"/><text x={x} y={y+4} textAnchor="middle" fontSize="12">{symbols[i]}</text></g>)}
+        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill="white">{symbols[i]}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
-    <div className="timeline"><button onClick={()=>{if(t>=duration)seek(0);play(!playing);}}>{playing?"Pause":sequence?"Play sequence":"Play bond changes"}</button>
-      <input type="range" aria-label={sequence?"Reaction sequence timeline":"Step animation timeline"} min="0" max={duration} step="any" value={t} onChange={e=>{play(false);seek(+e.target.value);}}/><output>{Math.round(t*100/duration)}%</output></div>
+    <div className="timeline"><button onClick={()=>{if(t>=duration)seek(0);hold(false);play(!playing);}}>{playing?"Pause":held?"Continue to next stage":sequence?"Play sequence":"Play bond changes"}</button>
+      <input type="range" aria-label={sequence?"Reaction sequence timeline":"Step animation timeline"} min="0" max={duration} step="any" value={t} onChange={e=>{play(false);hold(false);seek(+e.target.value);}}/><output>{Math.round(t*100/duration)}%</output></div>
     {!!model.bondChanges?.length && <details><summary>Bonds changing in this stage</summary>
       <p>{model.bondChanges.join(" · ")}. Select an atom in the 3D view to see its number.</p></details>}
     {projection && <><label>Orbit <input type="range" min="-3.14" max="3.14" step=".02" value={yaw} onChange={e=>turn(+e.target.value)}/></label>
@@ -151,10 +159,10 @@ function NamedScheme({name}){
   return result.steps.map((step,i)=><ReactionScheme key={i} step={step}/>);
 }
 
-function RouteStep({step,number,MechanismViewer,forward=false,onContinue,continueLabel="Use product as starting material",collapsed=false}){
+function RouteStep({step,number,MechanismViewer,forward=false,onContinue,continueLabel="Use product as starting material",collapsed=false,schemeOnly=false}){
   const [showReason,setShowReason]=useState(false),[expanded,expand]=useState(!collapsed && number===1);
   const reasonId=(forward?"forward-reason-":"reason-")+number;
-  return <li><h3>{!forward && number+". "}{step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><MoleculeName structure={step.product}/></p>
+  return <li><h3>{!forward && number+". "}{step.title}</h3><small>{step.evidence??(step.publication?"Reported":"Predicted")}</small><p><MoleculeName structure={step.product} fallback={step.name && step.name!==step.product?step.name:step.productFormula}/></p>
 
     {step.publication && <a href={step.publication}>Open source record</a>}
     {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
@@ -170,8 +178,8 @@ function RouteStep({step,number,MechanismViewer,forward=false,onContinue,continu
     {!!step.competingProducts?.length && <section className="productComparison" aria-label="Competing alkenes">{step.competingProducts.map(p=>
       <details key={p.smiles} open={p.productRank==="Predicted major"}><summary>{p.productRank}{p.smiles===step.product?" · selected route":""}<img className="productThumb" src={p.image} alt="Competing alkene structure"/></summary>
         <img src={p.image} alt="Competing alkene structure"/><p>{p.rankReason}</p></details>)}</section>}
-    {step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":"Animate step in 3D"}</button>}
-    {expanded && step.animation && (step.mechanism?<MechanismStep step={step} MechanismViewer={MechanismViewer}/>:<BondAnimation step={step}/>)}
+    {!schemeOnly && step.animation && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Hide atom animation":"Animate step in 3D"}</button>}
+    {!schemeOnly && expanded && step.animation && (step.mechanism?<MechanismStep step={step} MechanismViewer={MechanismViewer}/>:<BondAnimation step={step}/>)}
   </li>;
 }
 
@@ -181,7 +189,8 @@ function SequenceAnimation({steps}){
     return phases.map(phase=>({
       label:"Step "+(i+1)+" · "+(phase.label??step.title),
       reagent:phase.reagent??step.reagent,
-      action:phase.action??step.rationale,
+      action:phase.action??phase.model.action??step.rationale,
+      roles:step.reagentRoles,
       model:phase.model
     }));
   });
@@ -230,10 +239,11 @@ function ForwardReaction({MechanismViewer,built,build}){
   </fieldset></form><section className="analysis" aria-busy={busy}><h2>Possible products</h2>
     {!result && !error && <p>Choose a starting material and either a reagent condition or a second molecule. Each result shows one possible reaction under the indicated conditions.</p>}
     {error && <p role="alert">{error}</p>}{result?.message && <p role="status">{result.message}</p>}
-    {result?.stages?.length>0 && <SequenceAnimation steps={result.outcomes.length===1?[...result.stages,result.outcomes[0]]:result.stages}/>}
-    {result?.stages?.length>0 && <ol className="routeSteps">{result.stages.map((step,i)=><RouteStep key={i} step={step} number={i+1} collapsed MechanismViewer={MechanismViewer}/>)}</ol>}
+
+    {result?.stages?.length>0 && <ol className="routeSteps">{result.stages.map((step,i)=><RouteStep key={i} step={step} number={i+1} collapsed schemeOnly MechanismViewer={MechanismViewer}/>)}</ol>}
     {!!result?.outcomes.length && <ul className="routeSteps">{result.outcomes.map((step,i)=><RouteStep key={step.product+step.reagent} step={step}
-      number={i+1} forward collapsed={!!result.stages?.length} continueLabel={result.branchStep!=null?"Choose this outcome":"Use product as starting material"} onContinue={product=>{if(result.branchStep!=null){predict({...result.picks,[result.branchStep]:i});return;}setForm({reactant:product,partner:"",groups:[{id:0,conditions:[]}],generated:{reactant:true}});show(null);}} MechanismViewer={MechanismViewer}/>)}</ul>}
+      number={i+1} forward schemeOnly={Boolean(result.stages?.length) || result.outcomes.length===1} collapsed={!!result.stages?.length} continueLabel={result.branchStep!=null?"Choose this outcome":"Use product as starting material"} onContinue={product=>{if(result.branchStep!=null){predict({...result.picks,[result.branchStep]:i});return;}setForm({reactant:product,partner:"",groups:[{id:0,conditions:[]}],generated:{reactant:true}});show(null);}} MechanismViewer={MechanismViewer}/>)}</ul>}
+    {(result?.stages?.length>0 || result?.outcomes.length===1) && <SequenceAnimation steps={[...(result.stages??[]),...(result.outcomes.length===1?result.outcomes:[])]}/>}
   </section></div>;
 }
 

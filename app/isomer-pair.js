@@ -1,4 +1,5 @@
 "use client";
+import {elementColor} from "./element-colors";
 import {useRef,useState} from "react";
 
 export default function PairView({models}){
@@ -26,7 +27,7 @@ export default function PairView({models}){
     });
     points.forEach(([x,y,z],i)=>{
       const symbol=model.symbols[i],r=symbol==="H"?4:9;
-      parts.push([z,<g key={side+"a"+i}><title>{(side?"B":"A")+" · "+symbol}</title><circle cx={x} cy={y} r={r} fill={color} fillOpacity=".8" stroke="white" strokeWidth=".7"/>
+      parts.push([z,<g key={side+"a"+i}><title>{(side?"B":"A")+" · "+symbol}</title><circle cx={x} cy={y} r={r} fill={elementColor(symbol)} stroke={color} strokeWidth="1.6"/>
         {r>4&&<text x={x} y={y+3} textAnchor="middle" fontSize="9" fill="white">{symbol}</text>}</g>]);
     });
   });

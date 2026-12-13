@@ -14,6 +14,7 @@ from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
+from grignard_animation import add_ether, water_transfer
 from standalone_reactions import STANDALONE
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_animation import added_reagent, describe_changes, leaving_groups
@@ -53,7 +54,10 @@ RULES = [(group, rule, AllChem.ReactionFromSmarts(rule["smarts"]))
 REAGENT_STRUCTURES={}
 REAGENT_NAMES={}
 REAGENT_CONDITIONS={}
-for name,smiles,aliases,_,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
+COMPONENT_ROLES={}
+for name,smiles,aliases,roles,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
+    for label in (name,*aliases):
+        COMPONENT_ROLES[label.lower()]=roles
     if smiles and groups:
         canonical=Chem.CanonSmiles(smiles)
         REAGENT_CONDITIONS.setdefault(canonical,set()).update(groups)
@@ -72,11 +76,11 @@ NAMES.update({"bromobenzene":"Brc1ccccc1","phenylboronic acid":"OB(O)c1ccccc1",
 NAMES.update({"2-bromo-2,4-dimethylpentane":"CC(C)(Br)CC(C)C",
               "2,4-dimethylpent-2-ene":"CC(C)=CC(C)C",
               "2,4-dimethylpentan-3-ol":"CC(C)C(O)C(C)C"})
-DISPLAY = {Chem.CanonSmiles(smi):name for name,smi in NAMES.items()}
 MAX_VISITED = 500
 NAMES.update({"cyclohexanol":"OC1CCCCC1","cyclohexene":"C1=CCCCC1","adipic acid":"O=C(O)CCCCC(=O)O",
               "hexanedioic acid":"O=C(O)CCCCC(=O)O","hexane-1,6-dioic acid":"O=C(O)CCCCC(=O)O"})
 
+DISPLAY = {Chem.CanonSmiles(smi):name for name,smi in NAMES.items()}
 
 def resolve(value):
     if not isinstance(value,str) or not 1<=len(value.strip())<=160:
@@ -159,7 +163,9 @@ def schematic(inputs, product, product_order=None):
     if product_order is not None:
         product_order.extend(ids[i] for i in range(product.GetNumAtoms()))
     def points(values): return [None if p is None else p.round(3).tolist() for p in values]
-    return dict(spatial=bool(spatial),symbols=symbols,start=points(start),end=points(end),before=before,after=after,
+    return dict(participants=[dict(structure=Chem.MolToSmiles(Chem.RemoveHs(m)),atoms=[sources[slot,i] for i in range(m.GetNumAtoms())]) for slot,m in enumerate(inputs)],
+                productAtoms=list(ids.values()),productStructure=Chem.MolToSmiles(Chem.RemoveHs(product)),
+                spatial=bool(spatial),symbols=symbols,start=points(start),end=points(end),before=before,after=after,
                 reagentAtoms=[idx for (slot,_),idx in sources.items() if slot>0])
 
 
@@ -265,6 +271,7 @@ def show_reagent(model,group_id):
     model["symbols"].extend(symbols)
     for phase in ("start","end"): model[phase].extend(xyz.round(3).tolist())
     for phase in ("before","after"): model[phase].extend([[a+offset,b+offset,n] for a,b,n in bonds])
+    model.setdefault("participants",[]).append(dict(label=name,atoms=list(range(offset,offset+len(symbols)))))
     model.update(reagentAtoms=list(range(offset,offset+len(symbols))),contextReagent=name,spatial=model["spatial"] and embedded)
 
 
@@ -417,6 +424,26 @@ def alternative_reagents(step,partner,allowed,extra):
     return list(alternatives.values())
 
 
+def condition_roles(condition,formula_text):
+    roles={"H₂":"Supplies hydrogen across the unsaturated bond.",
+           "H₂O₂":"Oxidant in the indicated workup.",
+           "CH₃CHO":"Carbonyl electrophile; its carbonyl carbon accepts the new carbon–carbon bond." if "magnesium" in condition.lower() else "Carbonyl reaction partner.",
+           "O₃":"Adds to the alkene before oxidative cleavage.",
+           "H₂SO₄":"Provides acidic conditions for the indicated transformation.",
+           "Mg":"Inserts into the carbon–halogen bond to form the organomagnesium intermediate.",
+           "H₂O":"Proton donor during aqueous workup." if "workup" in condition.lower() else "Aqueous reaction component.",
+           "(C₂H₅)₂O":"Coordinating solvent" if "magnesium" in condition.lower() else "Solvent",
+           "THF":"Coordinating solvent","Ni":"Catalyst surface activates hydrogen for addition to the substrate.","Pd–C":"Palladium on carbon activates hydrogen for surface hydrogenation.",
+           "FeBr₃":"Lewis acid that polarizes bromine for aromatic substitution.","AlCl₃":"Lewis acid","H₃O⁺":"Acidic medium",
+           "Δ":"Heating","hν":"Photochemical initiation","(CH₃)₂CO":"Solvent"}
+    entries=[]
+    for token in re.split(r"\s*(?:→|/|,)\s*",formula_text.replace("BH₃·THF","BH₃ / THF")):
+        name=COMPONENTS.get(token,[token])[0]
+        role=roles.get(token) or ", ".join(COMPONENT_ROLES.get(name.lower(),[]))
+        entries.append(dict(name=name,formula=token,role=role or "See the transformation described above."))
+    return entries
+
+
 def modeled_step(previous,key,group,rule,inputs,product,name):
     step=dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
                       reagentFormula=formula(inputs[1]) if group["id"]=="carboxylate-alkylation" else group["reagentFormula"],
@@ -439,6 +466,10 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
     else:
         scene=step["animation"]
         leaving_groups(scene,group["id"])
+        if group["id"]=="water-stage":
+            water_transfer(scene)
+        elif group["id"]=="grignard-formation" or (group["id"].endswith("-stage") and "Mg" in scene["symbols"]):
+            add_ether(scene,reagent_geometry,group["id"]=="grignard-formation")
         stages=added_reagent(scene,group["id"],reagent_geometry)
         if stages:
             step["stages"]=stages
@@ -447,7 +478,19 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
     if group["id"]=="carboxylate-alkylation":
         step.update(mechanism="SN2",mechanismSubstrate=Chem.MolToSmiles(inputs[0]),
                          donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
+    if group["id"]=="phenyl-grignard":
+        start=previous
+        step["stages"]=[]
+        for component in ("Mg","CH₃CHO","H₂O"):
+            part,=forward_products(dict(reactant=start,condition="component:"+component))["outcomes"]
+            step["stages"].append(dict(label=part["title"],reagent=part["reagent"],action=part["animation"]["action"],model=part["animation"]))
+            start=part["product"]
+    step["reagentRoles"]=condition_roles(step["reagent"],step["reagentFormula"])
     for scene in [s["model"] for s in step.get("stages",[])] or [step["animation"]]:
+        table=Chem.GetPeriodicTable()
+        scene["elements"]={s:dict(name=table.GetElementName(table.GetAtomicNumber(s)),
+                                  valences=[v for v in table.GetValenceList(s) if v>=0])
+                           for s in set(scene["symbols"])}
         describe_changes(scene)
     step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
     if group["id"]=="ethanolic-base":

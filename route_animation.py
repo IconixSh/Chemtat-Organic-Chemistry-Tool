@@ -86,6 +86,41 @@ def describe_changes(model):
         action="forms" if not old else "breaks" if not new else f"changes from order {old:g} to {new:g}"
         changes.append(f"{atoms} {action}")
     model["bondChanges"]=changes
+    model["participants"]=[dict(p) for p in model.get("participants",[])]
+    assigned={i for p in model["participants"] for i in p["atoms"]}
+    remaining=set(model.get("reagentAtoms",[]))-assigned
+    # Explicit suppliers added by mechanism-specific stages may not be among the
+    # original reaction inputs. Group their connected atoms for the scene key.
+    while remaining:
+        group={remaining.pop()}
+        frontier=set(group)
+        while frontier:
+            neighbors={b if a in frontier else a for a,b,_ in model["before"] if a in frontier or b in frontier}
+            frontier=neighbors & remaining
+            remaining-=frontier
+            group.update(frontier)
+        if not any(model["start"][i] is not None for i in group):
+            continue
+        note=next((n["label"] for n in model.get("annotations",[]) if n["atom"] in group),None)
+        counts=Counter(model["symbols"][i] for i in group)
+        composition="".join(element+(str(n) if n>1 else "") for element,n in sorted(counts.items()))
+        model["participants"].append(dict(label=note or f"Reagent atoms · {composition}",atoms=sorted(group)))
+    for participant in model["participants"]:
+        atoms=set(participant["atoms"])
+        events=[]
+        for pair in sorted(before.keys()|after.keys()):
+            old,new=before.get(pair,0),after.get(pair,0)
+            if old==new or not atoms.intersection(pair):
+                continue
+            a,b=pair
+            # Report mapped exchanges only; a disappearing graph has no known destination.
+            if any(model["start"][i] is None and model["end"][i] is None for i in pair):
+                continue
+            if all(model["end"][i] is None for i in pair) or all(model["start"][i] is None for i in pair):
+                continue
+            action="forms" if not old else "breaks" if not new else f"{old:g} → {new:g}"
+            events.append(f"{model['symbols'][a]}{a+1}–{model['symbols'][b]}{b+1}: {action}")
+        participant["changes"]=events
 
 
 def added_reagent(model,group,geometry):

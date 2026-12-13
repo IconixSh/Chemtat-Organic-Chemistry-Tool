@@ -1,4 +1,5 @@
 "use client";
+import {elementColor} from "./element-colors";
 import {useEffect, useRef, useState} from "react";
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -6,7 +7,6 @@ import {SVGRenderer} from "three/addons/renderers/SVGRenderer.js";
 
 const kinds={1:"Single",1.5:"Aromatic",2:"Double",3:"Triple"};
 const symbols={1:"–",1.5:"∶",2:"=",3:"≡"};
-const palette={C:0x464f58,H:0xdad6ca,N:0x295fa8,O:0xb4463e,F:0x509450,Cl:0x509450,Br:0x944f3c,I:0x805497};
 function bondName(geometry,[a,b,order],index) {
   const entry=geometry.entries?.[index];
   const change=entry?.pi?"Forming π":entry?.sigmaChange>0?"Forming σ":entry?.sigmaChange<0?"Breaking σ":null;
@@ -137,7 +137,7 @@ function orbitalScene(host) {
       if(order===3)piPair(layers[2],transverse,normal.clone().negate(),[a,b]);
     }
     for(const i of nearby){
-      const atom=new THREE.Mesh(sphere,paint(palette[elements[i]]??0x81726c));
+      const atom=new THREE.Mesh(sphere,paint(elementColor(elements[i])));
       atom.position.copy(points[i]);atom.scale.setScalar(selectedAtoms.has(i)?.14:.08);
       context.add(atom);
     }

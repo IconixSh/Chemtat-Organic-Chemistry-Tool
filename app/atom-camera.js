@@ -1,3 +1,4 @@
+import {elementColor} from "./element-colors";
 import { useEffect, useRef, useState, useMemo } from "react";
 import LookStick from "./look-stick";
 import {animateTrial} from "./approach-trial";
@@ -6,7 +7,6 @@ import { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-const colors = {C:0x405164,H:0xcad4dc,O:0xcf4441,N:0x467fc7,Cl:0x50944b,Br:0x985037,I:0x8265ad,F:0x50944b};
 const vector = p => new THREE.Vector3(...p);
 
 // Choose a single up reference that stays away from the sightline throughout
@@ -61,7 +61,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     const atoms=[], halos=[];
     for(const [i,label] of row.frames[0][0].entries()){
       const symbol=label.replace(/[+-]/g,"");
-      if(!materials.has(symbol)) materials.set(symbol,new THREE.MeshStandardMaterial({color:colors[symbol]??0x888888}));
+      if(!materials.has(symbol)) materials.set(symbol,new THREE.MeshStandardMaterial({color:elementColor(symbol)}));
       const atom=new THREE.Mesh(geometry,materials.get(symbol));
       atom.scale.setScalar(symbol==="H"?.19:.31);
       const cloud=new THREE.Mesh(geometry,halo);

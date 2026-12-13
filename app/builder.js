@@ -81,12 +81,18 @@ export default function Builder({useMolecule,sendToWorkspace,requestedDestinatio
   }
   const atomOptions=mol?.atoms.map((a,i)=><option key={i} value={i}>{a.symbol} {i+1}</option>);
   return <section className="builder"><h2>Structure</h2>
-    <p>Drop an atom or group onto a colored atom to attach it. Drop on open space to use the selected site. Drag to rotate, or click a bond to inspect its orbitals.</p>
-    <div className="builderLayout"><div className="drawingArea" aria-busy={busy}>
+    <p>Click an atom to choose where a fragment attaches, or drop the fragment directly onto an atom. Drag the model to rotate it.</p>
+    <div className="builderLayout"><div><div className="drawingArea" aria-busy={busy}>
       {mol && <BuilderModel {...{mol,anchor,select,attach,busy}}/>}
       {mol?.hasBenzene && <Resonance/>}
       {busy && <small role="status">Updating model…</small>}
-    </div><div className="builderControls">
+    </div>
+    <fieldset className="builderLibrary" disabled={busy||!mol}><legend>Search the chemical library</legend>
+      <ChemicalLibrary builder actions={(entry,site)=>entry.smiles && <div className="libraryActions">
+        <button type="button" onClick={()=>apply([...actions,{structure:entry.smiles}])}>Start with this structure</button>
+        <button type="button" onClick={()=>apply([...actions,{structure:entry.smiles,element:!!entry.element,site,anchor,order}])}>Attach to selected atom</button>
+      </div>}/>
+    </fieldset></div><div className="builderControls">
     <fieldset disabled={busy||!mol}>
       <legend>Carbon skeleton</legend>
       <div className="editorFields"><label>Shape<select value={shape} onChange={e=>setShape(e.target.value)}>
@@ -95,14 +101,8 @@ export default function Builder({useMolecule,sendToWorkspace,requestedDestinatio
         <button onClick={()=>apply([...actions,{scaffold:shape,count:Number(count)}])}>Start with {shape}</button>{palette([shape],true)}</div>
       <small>Start replaces the current structure. Click Attach to bond it to the selected site, or drag Attach onto another atom.</small>
       <h3>Atoms</h3>{palette(elements)}<h3>Functional groups</h3>{palette(groups)}
-      <details open><summary>Search the chemical library</summary><p>Hover or tap a result for its structure. Drag it onto an atom, or attach it to the selected site.</p>
-        <ChemicalLibrary builder actions={(entry,site)=>entry.smiles && <div className="libraryActions">
-          <button type="button" onClick={()=>apply([...actions,{structure:entry.smiles}])}>Start with this structure</button>
-          <button type="button" onClick={()=>apply([...actions,{structure:entry.smiles,element:!!entry.element,site,anchor,order}])}>Attach to selected atom</button>
-        </div>}/></details>
       {touchDrag && <span className="dragFragment" style={{left:touchDrag.x,top:touchDrag.y}}>{touchDrag.fragment}</span>}
       <div className="editorFields">
-      <label>Attachment site<select value={anchor} onChange={e=>select(+e.target.value)}>{atomOptions}</select></label>
       <label>Bond<select value={order} onChange={e=>setOrder(+e.target.value)}>{["Single","Double","Triple"].map((s,i)=><option key={s} value={i+1}>{s}</option>)}</select></label>
       <button onClick={()=>attach(item,anchor)}>Attach {item}</button>
       <button disabled={!actions.length} onClick={()=>apply(actions.slice(0,-1))}>Undo</button>

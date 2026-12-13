@@ -1,3 +1,4 @@
+import {elementColors} from "./element-colors";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
@@ -26,8 +27,7 @@ function mentholModel(){
   const sphere=new THREE.SphereGeometry(1,16,12);
   const sticks=new THREE.CylinderGeometry(.065,.065,1,10);
   const stick=new THREE.MeshPhongMaterial({color:0xa9b2ac});
-  const colors={C:0x526271,O:0xd45341,H:0xf1ece0};
-  const materials=Object.fromEntries(Object.entries(colors).map(([key,color])=>[key,new THREE.MeshPhongMaterial({color})]));
+  const materials=Object.fromEntries(Object.entries(elementColors).map(([key,color])=>[key,new THREE.MeshPhongMaterial({color})]));
   const atoms=symbols.map(symbol=>{
     const atom=new THREE.Mesh(sphere,materials[symbol]);
     atom.scale.setScalar(symbol==="H"?.22:.34);molecule.add(atom);return atom;

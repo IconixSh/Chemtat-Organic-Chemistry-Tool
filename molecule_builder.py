@@ -1,8 +1,8 @@
 import base64
 import json
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import urlopen
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 from rdkit import Chem
 from rdkit.Chem.Draw import rdMolDraw2D
@@ -13,7 +13,9 @@ GROUPS = {"Methyl": "C", "Ethyl": "CC", "Hydroxyl": "O", "Amino": "N",
           "Carboxyl": "C(=O)O", "Formyl": "C=O", "Cyano": "C#N",
           "Methoxy": "OC", "Phenyl": "c1ccccc1", "Thiol": "S"}
 BONDS = {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIPLE}
-COMMON_NAMES = {"C": "methane", "CC": "ethane", "CCC": "propane", "CCCC": "butane",
+COMMON_NAMES = {"Brc1ccccc1":"bromobenzene","CC(O)c1ccccc1":"1-phenylethanol",
+                "[Br][Mg][c]1ccccc1":"phenylmagnesium bromide","CC([O][Mg][Br])c1ccccc1":"bromido(1-phenylethanolato)magnesium",
+                "CCOCC":"ethoxyethane", "O":"water", "[Mg]":"magnesium", "C": "methane", "CC": "ethane", "CCC": "propane", "CCCC": "butane",
                 "CO": "methanol", "CCO": "ethanol", "CCBr": "bromoethane",
                 "CBr": "bromomethane", "CCCl": "chloroethane", "CC(=O)O": "acetic acid",
                 "c1ccccc1": "benzene", "CC(C)=O": "propan-2-one", "C=C(C)O": "prop-1-en-2-ol",
@@ -33,10 +35,19 @@ def name_for(smiles):
     smiles = Chem.MolToSmiles(molecule)
     if smiles in COMMON_NAMES:
         return COMMON_NAMES[smiles]
+    # Standardized database records for organomagnesium compounds may be disconnected salts.
+    # Name the exact drawn RMgX graph directly for common monovalent carbon ligands.
+    for halogen,suffix in (("Cl","chloride"),("Br","bromide"),("I","iodide")):
+        ligand=Chem.MolFromSmarts("[#6:1][Mg]"+halogen)
+        if molecule.HasSubstructMatch(ligand):
+            for fragment,prefix in (("C","methyl"),("CC","ethyl"),("CCC","propyl"),("CCCC","butyl"),
+                                    ("CC(C)","isopropyl"),("c1ccccc1","phenyl"),("c1ccccc1C","benzyl")):
+                if Chem.CanonSmiles(fragment+"[Mg]"+halogen)==smiles:
+                    return prefix+"magnesium "+suffix
     encoded = quote(smiles, safe="")
     services = [
-        ("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/" + encoded +
-         "/property/IUPACName,SMILES/JSON", True),
+        (Request("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/property/IUPACName,SMILES/JSON",
+                 data=urlencode({"smiles":smiles}).encode()), True),
         ("https://cactus.nci.nih.gov/chemical/structure/" + encoded + "/iupac_name", False),
     ]
     for url, pubchem in services:

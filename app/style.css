@@ -127,3 +127,4 @@ button.primary,button[aria-pressed=true]:not(.workModes button){background:var(-
   .moleculeFieldControl:has(.fieldBuilder)>input{padding-right:7rem}
 }
 .routePlanner fieldset.reagentGroup{margin:12px 0;padding:12px;border:1px solid var(--rule)}.reagentGroup legend{padding:0 5px}.reagentGroup details{margin:8px 0}
+.routeElementLabel{position:absolute;pointer-events:none;white-space:nowrap;font:600 11px/1 system-ui;color:white;text-shadow:0 0 2px #162a28,0 1px 2px #162a28;transform:translate(-50%,-50%)}.routeSceneKey{display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin:.5rem 0;font-size:.84rem}.routeSceneKey+small{display:block}

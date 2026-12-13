@@ -46,5 +46,8 @@ main.chemHome{
 }
 @media(prefers-reduced-motion:reduce){.ringEdge .innerBond{transition:none}}
 
-.ochemTitle{font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;filter:drop-shadow(0 3px 2px hsl(164 48% 8%))}
+.ochemTitle{
+  font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;
+  fill:hsl(164 42% 68% / 42%);pointer-events:none;user-select:none;
+}
 .indexDestination small{color:hsl(164 16% 78%);font:400 clamp(11px,1.16vw,13px)/1.35 "Inter",sans-serif;text-transform:none}

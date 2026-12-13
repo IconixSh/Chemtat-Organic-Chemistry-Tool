@@ -44,9 +44,9 @@ function useName(s){
   },[s]);
   return cache.get(s)??(result?.s===s?result.name:undefined);
 }
-export function MoleculeName({structure}){
+export function MoleculeName({structure,fallback}){
   const name=useName(structure);
-  return name??(name===null?"IUPAC name unavailable":"Finding IUPAC name…");
+  return name??(name===null?(fallback??"IUPAC name unavailable"):"Finding IUPAC name…");
 }
 export function MoleculeNames({structures}){
   if(!structures.length)return "Structures unavailable";

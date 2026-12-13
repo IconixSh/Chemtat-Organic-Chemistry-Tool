@@ -34,16 +34,14 @@ function Ring({width,height,phase,active,hover,focus}){
       <rect width={length} height={width} y={-width/2} rx={width/2} fill={color}/>
       <rect width={length} height={width*.55} y={-width*.38} rx={width*.22} fill={shine}/></g>});
   }
-  const [pitch,yaw]=angle;
-  const matrix=[Math.cos(yaw),Math.sin(yaw)*Math.cos(pitch),-Math.sin(yaw),Math.cos(yaw)*Math.cos(pitch),cx,cy];
-  primitives.push({z:0,node:<text key="title" className="ochemTitle" transform={`matrix(${matrix.join(" ")})`}
-    dy=".32em" textAnchor="middle" fontSize={size*.63} textLength={size*1.47}
-    lengthAdjust="spacingAndGlyphs" fill="url(#ochemMint)">Ochem</text>});
+  const titleSize=Math.min(width*.356,height*.54);
+  // Keep the middle workspace and its connecting line above the brush lettering.
+  const builderLift=Math.min(height*.14,titleSize*.16+(compact?56:38));
   function labelOffset(i){
     const h=vertex(i,1.77),a=(240+i*60)*Math.PI/180-.13;
     const v=1.77*Math.sin(a),scale=5/(5-v*Math.sin(.54));
     return {x:(h.x-cx-size*1.77*Math.cos(a)*scale)*.06,
-            y:(h.y-cy-size*v*Math.cos(.54)*scale)*.18};
+            y:(h.y-cy-size*v*Math.cos(.54)*scale)*.18-(i===2?builderLift:0)};
   }
   for(let i=0;i<6;i++){
     const c=vertex(i,1),h=vertex(i,1.77),next=vertex((i+1)%6,1);
@@ -59,8 +57,11 @@ function Ring({width,height,phase,active,hover,focus}){
   return <><svg className="ringDrawing"
     viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Ochem. 3D benzene model. Drag or use the arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([p,q])=>[p+(e.key==="ArrowUp"?-.12:e.key==="ArrowDown"?.12:0),q+(e.key==="ArrowLeft"?-.12:e.key==="ArrowRight"?.12:0)]);}}}>
-    <defs><linearGradient id="ochemMint" x2="0" y2="1"><stop stopColor="hsl(164 48% 83%)"/><stop offset=".65" stopColor="hsl(164 48% 66%)"/><stop offset="1" stopColor="hsl(164 24% 52%)"/></linearGradient>{[["C","hsl(164 25% 88%)","hsl(164 16% 40%)","hsl(164 21% 13%)"],["H","hsl(164 16% 98%)","hsl(164 21% 84%)","hsl(164 16% 50%)"]].map(([symbol,light,mid,dark])=>
+    <defs>{[["C","hsl(164 25% 88%)","hsl(164 16% 40%)","hsl(164 21% 13%)"],["H","hsl(164 16% 98%)","hsl(164 21% 84%)","hsl(164 16% 50%)"]].map(([symbol,light,mid,dark])=>
       <radialGradient id={key+symbol} key={symbol} cx=".29" cy=".24" r=".79"><stop stopColor={light}/><stop offset=".48" stopColor={mid}/><stop offset="1" stopColor={dark}/></radialGradient>)}</defs>
+    {/* Splash's capital O extends beyond its left bearing. Balance the painted edges. */}
+    <text className="ochemTitle" x={width*.5075} y={cy} dy=".35em" textAnchor="middle"
+      fontSize={titleSize} textLength={width*.963} lengthAdjust="spacingAndGlyphs" aria-hidden="true">Ochem</text>
     {workspaces.map(({id},i)=>{
       const h=vertex(i,1.77),dir=[0,4,5].includes(i)?-1:1;
       const offset=labelOffset(i);
