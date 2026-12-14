@@ -36,9 +36,46 @@
 .stereoResult details { margin:10px 0; }
 .routeStructures.tautomerResults { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
 .tautomerResults img { height:22vh; }
+.structuralLab h2 { font:clamp(23px,2vw,30px) Georgia,serif; margin:0 0 6px; }
+.structuralLab>p { margin:8px 0 14px; }
+.structuralLab .isomerEntry { display:flex; align-items:end; flex-wrap:wrap; gap:10px; margin:16px 0 20px; }
+.isomerEntry .moleculeField { flex:1 1 250px; max-width:480px; }
+.structuralLab .isomerEntry button.primary { margin:0; }
+.isomerExamples,.isomerCards { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.isomerExample { display:grid; align-content:start; align-items:baseline; grid-template-columns:1fr auto; padding:14px; background:white; text-align:left; border-color:var(--line); }
+.isomerExample:hover { border-color:var(--accent); }
+.isomerExample>strong,.isomerReference h3 { font:21px Georgia,serif; }
+.exampleFormula { font-variant-numeric:tabular-nums; color:var(--accent); }
+.examplePair,.exampleDescription { grid-column:1/-1; }
+.examplePair { display:flex; gap:4px; margin:5px 0 12px; text-align:center; font-size:14px; }
+.examplePair>span { width:50%; }
+.examplePair img { display:block; width:100%; height:62px; object-fit:contain; }
+.exampleDescription,.tautomerExample { color:var(--mute); }
+.tautomerExample,.isomerPages,.categoryChoices { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.tautomerExample { margin-top:16px; font-size:14px; }
+.isomerComparison { display:grid; grid-template-columns:minmax(170px,1fr) minmax(0,3fr); gap:clamp(14px,3vw,40px); align-items:start; }
+.isomerReference { background:var(--wash); border-radius:6px; padding:14px; }
+.isomerReference h3 { margin:0 0 8px; }
+.isomerStructure { margin:0; padding:6px; background:white; border-radius:4px; text-align:center; }
+.isomerStructure img { display:block; width:100%; height:clamp(75px,15dvh,145px); object-fit:contain; }
+.isomerStructure figcaption { font-size:14px; overflow-wrap:anywhere; }
+.categoryChoices { gap:5px; }
+.categoryChoices button { padding:7px 10px; }
+.categoryChoices b { margin-left:4px; font-variant-numeric:tabular-nums; }
+.isomerPages,.isomerCounting { margin-top:14px; }
+.isomerCounting { color:var(--mute); font-size:14px; }
+@media(max-width:760px){
+  .isomerExamples,.isomerComparison { grid-template-columns:1fr; }
+  .isomerCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 .workspace .opticsLab { padding:0; font-size:15px; gap:24px; grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr); }
 .workspace .opticsLab p,.opticsControls .opticsReading { margin:8px 0; line-height:1.35; }
-.opticsStage .opticsScene { height:clamp(215px,100dvh - 370px,520px); }
+.opticsStage .opticsScene { position:relative; height:clamp(215px,100dvh - 370px,520px); }
+.opticsScene .benchLabels { position:absolute; inset:0; pointer-events:none; }
+.benchLabels text { font:600 12px/1 system-ui; fill:#f8fafc; stroke:#0b1120; stroke-width:4px; paint-order:stroke;
+  text-anchor:middle; dominant-baseline:central; }
+.benchLabels line { stroke:#91a7ba; stroke-width:1; }
+.benchLabels circle { fill:#c7dae7; stroke:#0b1120; stroke-width:1; }
 .workspace .opticsStage .analyzerDial { margin-bottom:8px; }
 .opticsControls .opticsActions button { padding:7px 9px; }
 
@@ -102,6 +139,15 @@
 .stageNotes summary { color:var(--accent); }
 .stageNotes .routeSceneKey { gap:5px; }
 .stageNotes button { padding:5px 8px; font-size:13px; overflow-wrap:anywhere; }
+.workspace button.chemicalReference,.cinema button.chemicalReference {
+  display:inline; padding:0; margin:0; border:0; border-radius:2px;
+  font:inherit; line-height:inherit; color:inherit; background:transparent; text-align:inherit;
+  text-decoration:underline dotted #6749a9; text-underline-offset:3px;
+}
+.workspace button.chemicalReference:is(:hover,[aria-pressed=true]),.cinema button.chemicalReference:is(:hover,[aria-pressed=true]) {
+  color:#503383; background:#efeafa; text-decoration-style:solid;
+}
+.highlightStatus { color:#503383; }
 .stageNotes img { max-width:100%; }
 .reactionStage>:is(.routeAtomScene,svg) {
   grid-area:model; min-width:0; max-height:none; height:clamp(200px,100dvh - 426px,640px);

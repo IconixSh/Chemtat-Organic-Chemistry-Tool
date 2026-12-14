@@ -5,6 +5,7 @@ from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnum
 from route_planner import resolve
 from web_predict import drawing
 from isomer_models import spatial, tautomers
+from constitutional_isomers import enumerate_isomers
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 
@@ -35,6 +36,21 @@ def describe(value):
 
 
 def compare(data):
+    if data.get("mode")=="draw-isomers":
+        structures=data.get("structures")
+        if not isinstance(structures,list) or not 1<=len(structures)<=6:
+            raise ValueError("Choose up to six isomer structures to draw.")
+        images={}
+        for smiles in structures:
+            if not isinstance(smiles,str) or not 1<=len(smiles)<=1024:
+                raise ValueError("Invalid isomer structure.")
+            mol=Chem.MolFromSmiles(smiles)
+            if mol is None or mol.GetNumHeavyAtoms()>80:
+                raise ValueError("Invalid isomer structure.")
+            images[smiles]=drawing(mol)
+        return dict(images=images)
+    if data.get("mode")=="constitutional":
+        return enumerate_isomers(resolve(data["a"]))
     if data.get("mode")=="tautomers":
         mol=resolve(data["a"])
         return dict(formula=CalcMolFormula(mol),forms=[dict(smiles=Chem.MolToSmiles(m),image=drawing(m)) for m in tautomers(mol)])

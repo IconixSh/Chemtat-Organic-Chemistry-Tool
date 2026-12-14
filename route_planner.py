@@ -55,11 +55,13 @@ REAGENT_STRUCTURES={}
 REAGENT_NAMES={}
 REAGENT_CONDITIONS={}
 COMPONENT_ROLES={}
+STRUCTURE_NAMES={}
 for name,smiles,aliases,roles,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
     for label in (name,*aliases):
         COMPONENT_ROLES[label.lower()]=roles
     if smiles and groups:
         canonical=Chem.CanonSmiles(smiles)
+        STRUCTURE_NAMES.setdefault(canonical,[]).extend([name,*aliases])
         REAGENT_CONDITIONS.setdefault(canonical,set()).update(groups)
         for label in (name,*aliases):
             REAGENT_NAMES.setdefault(label.casefold(),set()).add(canonical)
@@ -218,6 +220,20 @@ def chromate_stages(substrate,goal):
     order=[]
     first=schematic((substrate,acid),ester,order)
     leaving_groups(first,"chromate-ester")
+    acid_atoms=first["participants"][1]["atoms"]
+    chromium=next(i for i in acid_atoms if first["symbols"][i]=="Cr")
+    alcohol_oxygen=next(i for a,b,_ in first["after"] for i,other in ((a,b),(b,a))
+                        if other==chromium and i not in acid_atoms and first["symbols"][i]=="O")
+    water=next(note for note in first["annotations"] if note["label"]=="Water after protonation · leaving group")
+    first["textTargets"].extend([
+        dict(terms=["Chromic acid in aqueous acid","Chromic acid","H₂CrO₄","Potassium dichromate","K₂Cr₂O₇","dichromate"],
+             atoms=acid_atoms,endpoint="start",
+             caption="Chromic acid · the reacting Cr(VI) species from acidified potassium dichromate"),
+        dict(terms=["chromium(VI)"],atoms=[chromium]),
+        dict(terms=["alcohol oxygen"],atoms=[alcohol_oxygen]),
+        dict(terms=["water","water loss"],atoms=water["atoms"],endpoint="end",caption=water["label"]),
+        dict(terms=["chromate ester"],atoms=first["productAtoms"],endpoint="end")
+    ])
     second=schematic((ester,),product)
     leaving_groups(second,"chromate-cleavage")
     # Track the carbon-bound H into solvent water during carbonyl formation.
@@ -243,7 +259,14 @@ def chromate_stages(substrate,goal):
         second[phase].extend([a+offset,b+offset,n] for a,b,n in bonds)
     second["after"].append([offset,h,1])
     second["reagentAtoms"].extend(range(offset,offset+len(elements)))
-    second["annotations"].append(dict(atom=offset,label="Water base",kind="reagent"))
+    water_atoms=list(range(offset,offset+len(elements)))
+    second["participants"].append(dict(label="Water as base",structure="O",atoms=water_atoms))
+    second["annotations"].append(dict(atom=offset,label="Water base",atoms=water_atoms,kind="reagent"))
+    chromium=next(i for i,symbol in enumerate(second["symbols"]) if symbol=="Cr")
+    second["textTargets"]=[
+        dict(terms=["Potassium dichromate","K₂Cr₂O₇","chromium(VI)"],atoms=[chromium],
+             caption="Chromium from the oxidant, incorporated in the chromate ester"),
+        dict(terms=["hydrogen on the alcohol carbon"],atoms=[h])]
     align_intermediate(first,order,second)
     return [dict(label="Chromate ester formation",reagent="Chromic acid in aqueous acid",model=first,
                  action="The alcohol oxygen bonds to chromium(VI). Proton exchange and water loss form the chromate ester."),
@@ -271,7 +294,7 @@ def show_reagent(model,group_id):
     model["symbols"].extend(symbols)
     for phase in ("start","end"): model[phase].extend(xyz.round(3).tolist())
     for phase in ("before","after"): model[phase].extend([[a+offset,b+offset,n] for a,b,n in bonds])
-    model.setdefault("participants",[]).append(dict(label=name,atoms=list(range(offset,offset+len(symbols)))))
+    model.setdefault("participants",[]).append(dict(label=name,structure=smiles,atoms=list(range(offset,offset+len(symbols)))))
     model.update(reagentAtoms=list(range(offset,offset+len(symbols))),contextReagent=name,spatial=model["spatial"] and embedded)
 
 
@@ -317,6 +340,32 @@ def formula(mol):
     parts=re.fullmatch(r"(.+?)([+-])(\d*)",raw)
     body,charge=(parts[1],(parts[3]+parts[2]).translate(str.maketrans("0123456789+-","⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"))) if parts else (raw,"")
     return body.translate(str.maketrans("0123456789","₀₁₂₃₄₅₆₇₈₉"))+charge
+
+
+def label_participants(scene,roles=()):
+    scene["participants"]=[p for p in scene.get("participants",[]) if
+                           any(scene["start"][i] or scene["end"][i] for i in p["atoms"])]
+    for participant in scene.get("participants",[]):
+        structure=participant.get("structure")
+        if not structure:
+            continue
+        mol=Chem.MolFromSmiles(structure)
+        canonical=Chem.MolToSmiles(mol)
+        terms=[*participant.get("terms",[]),formula(mol),*STRUCTURE_NAMES.get(canonical,[])]
+        terms.extend(name for name,smiles in NAMES.items() if smiles==canonical)
+        normalized={term.casefold() for term in terms}
+        for role in roles:
+            names=re.split(r"\s*[/()]\s*",role["name"])
+            if any(n.casefold() in normalized for n in names if n):
+                terms.extend([role["name"],role["formula"]])
+            # Salts can be represented by their reactive ion alone. Identify it
+            # by molecular graph and describe the omitted counterion explicitly.
+            for salt in REAGENT_NAMES.get(role["name"].casefold(),()):
+                if mol.GetNumHeavyAtoms() and Chem.GetFormalCharge(mol)<0 and "." in salt and canonical in salt.split("."):
+                    scene.setdefault("textTargets",[]).append(dict(
+                        terms=[role["name"],role["formula"]],atoms=participant["atoms"],
+                        caption=role["name"]+" · reactive ion shown in this stage"))
+        participant["terms"]=list(dict.fromkeys(terms))
 
 
 def plan(data):
@@ -370,6 +419,7 @@ def plan(data):
                 atom.SetIntProp("react_atom_idx",i)
                 atom.SetIntProp("react_idx",slot)
             step["animation"]=schematic(inputs,target)
+            label_participants(step["animation"])
             step["animation"]["reagentAtoms"]=[]
             step["rationale"]+=" The animation aligns an inferred common scaffold. Other atoms are shown only in their recorded endpoints."
     return dict(steps=[step],visited=result["visited"])
@@ -430,6 +480,7 @@ def condition_roles(condition,formula_text):
            "CH₃CHO":"Carbonyl electrophile; its carbonyl carbon accepts the new carbon–carbon bond." if "magnesium" in condition.lower() else "Carbonyl reaction partner.",
            "O₃":"Adds to the alkene before oxidative cleavage.",
            "H₂SO₄":"Provides acidic conditions for the indicated transformation.",
+           "H⁺":"Provides the acidic medium for proton transfer.",
            "Mg":"Inserts into the carbon–halogen bond to form the organomagnesium intermediate.",
            "H₂O":"Proton donor during aqueous workup." if "workup" in condition.lower() else "Aqueous reaction component.",
            "(C₂H₅)₂O":"Coordinating solvent" if "magnesium" in condition.lower() else "Solvent",
@@ -492,6 +543,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
                                   valences=[v for v in table.GetValenceList(s) if v>=0])
                            for s in set(scene["symbols"])}
         describe_changes(scene)
+        label_participants(scene,step["reagentRoles"])
     step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
     if group["id"]=="ethanolic-base":
         alkenes=elimination_products(previous)

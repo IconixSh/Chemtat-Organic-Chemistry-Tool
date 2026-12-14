@@ -19,7 +19,7 @@ function referenceUp(frames, eye, aim) {
   return axes.reduce((best,axis) => alignment(axis)<alignment(best) ? axis : best);
 }
 
-function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTrial, trial, resetKey}) {
+function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTrial, trial, resetKey, highlighted}) {
   const host = useRef(null), state = useRef(null);
   const gesture = useRef(null);
   const heading = useRef(null);
@@ -58,12 +58,15 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     const geometry=new THREE.SphereGeometry(1,software?10:24,software?8:16);
     const materials=new Map();
     const halo=new THREE.MeshBasicMaterial({color:0x78b9d6,transparent:true,opacity:.12,depthWrite:false});
+    const selectionMaterial=new THREE.MeshBasicMaterial({color:0x6749a9,side:THREE.BackSide});
     const atoms=[], halos=[];
     for(const [i,label] of row.frames[0][0].entries()){
       const symbol=label.replace(/[+-]/g,"");
       if(!materials.has(symbol)) materials.set(symbol,new THREE.MeshStandardMaterial({color:elementColor(symbol)}));
       const atom=new THREE.Mesh(geometry,materials.get(symbol));
       atom.scale.setScalar(symbol==="H"?.19:.31);
+      const selection=new THREE.Mesh(geometry,selectionMaterial);
+      selection.scale.setScalar(1.45);selection.visible=false;atom.add(selection);
       const cloud=new THREE.Mesh(geometry,halo);
       cloud.scale.setScalar(row.radii[i]);
       atoms.push(atom);halos.push(cloud);scene.add(atom,cloud);
@@ -143,7 +146,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     state.current={camera,controls,atoms,halos,lines,incident,tube,solid,forming,markers,ghost,clash,badge,render,previousEye:-1};
     return ()=>{
       badge.remove();
-      ghost.geometry.dispose();ghost.material.dispose();clash.material.dispose();
+      ghost.geometry.dispose();ghost.material.dispose();clash.material.dispose();selectionMaterial.dispose();
       for(const [,tag] of transferTags)tag.remove();
       for(const group of markers.values())for(const arrow of group.children)arrow.dispose();
       resize.disconnect(); controls.dispose(); geometry.dispose(); halo.dispose();
@@ -161,6 +164,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     coords.forEach((p,i)=>{
       s.atoms[i].position.fromArray(p); s.halos[i].position.fromArray(p);
       s.atoms[i].visible=i!==eye; s.halos[i].visible=clouds&&i!==eye;
+      s.atoms[i].children[0].visible=highlighted?.includes(i)??false;
     });
     const point=row.teachingPoints?.find(p=>p.frame===t);
     for(const [frame,group] of s.markers)group.visible=frame===t;
@@ -227,7 +231,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     }
     s.previousEye=eye;
     s.camera.zoom=zoom; s.camera.updateProjectionMatrix(); s.render();
-  },[row,t,eye,aim,zoom,clouds,contacts,up,resetKey,software]);
+  },[row,t,eye,aim,zoom,clouds,contacts,up,resetKey,software,highlighted]);
   useEffect(()=>{
     const s=state.current;
     if(!s || !trial)return;
@@ -300,7 +304,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     }} aria-label="Perspective molecular view"/>{eye>=0 && <LookStick key={eye} turn={turn}/>}</div>;
 }
 
-export default function AtomCamera({row,t,clouds,contacts,onBond,onTrial,trial,initialEye=-1}){
+export default function AtomCamera({row,t,clouds,contacts,onBond,onTrial,trial,initialEye=-1,highlighted}){
   const partner=row.cameraAtoms.base ?? row.cameraAtoms.nucleophile;
   const [eye,setEye]=useState(initialEye), [aim,setAim]=useState(initialEye===row.cameraAtoms.target?partner:row.cameraAtoms.target);
   const [resetKey,reset]=useState(0);
@@ -321,6 +325,6 @@ export default function AtomCamera({row,t,clouds,contacts,onBond,onTrial,trial,i
     <label>Zoom · {zoom.toFixed(1)}×<input type="range" min=".5" max="4" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label>
     {eye>=0 && <button onClick={()=>changeEye(-1)}>Exit atom POV</button>}
     {eye>=0 && <button onClick={()=>reset(n=>n+1)}>Face target</button>}
-  </div><Scene {...{row,t,eye,aim,zoom,clouds,contacts,resetKey,onBond,onTrial,trial}} onPick={changeEye}/>
+  </div><Scene {...{row,t,eye,aim,zoom,clouds,contacts,resetKey,onBond,onTrial,trial,highlighted}} onPick={changeEye}/>
   <small>{eye<0?"Click an atom to enter its POV. Drag to orbit. Right-drag to pan. Scroll or pinch to zoom.":"Hold the joystick to look around. Release it to stop. Click another atom to switch POV."}</small></>;
 }

@@ -5,6 +5,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 from rdkit.Chem.Draw import rdMolDraw2D
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 from chemistry import (Chem, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_leaving_group,
                        alkene_preferences, elimination_products, has_benzene_ring, library_donor, model, score_substitution, products, substitution_rates)
 from trajectory import Trajectory
@@ -137,6 +138,13 @@ def calculate(data):
                     row["cameraAtoms"]["migrating atom"] = track.group
                 row["teachingPoints"] = track.teaching_points()
             row["radii"] = track.radii.tolist()
+            reagent_role="base" if path in ("E1","E2") else "nucleophile"
+            donor_terms=[reagent_role,"incoming donor",CalcMolFormula(reagent)]
+            donor_terms.extend(name for name,smiles in FALLBACK_NUCS.items()
+                               if Chem.CanonSmiles(smiles)==Chem.MolToSmiles(reagent))
+            row["textTargets"]=[
+                dict(terms=["substrate",CalcMolFormula(mol)],atoms=list(range(track.offset))),
+                dict(terms=donor_terms,atoms=list(range(track.offset,len(track.atoms))))]
             row["multipleBonds"] = [
                 [bond.GetBeginAtomIdx()+offset, bond.GetEndAtomIdx()+offset, bond.GetBondTypeAsDouble()]
                 for fragment, offset in ((mol,0),(reagent,track.offset))

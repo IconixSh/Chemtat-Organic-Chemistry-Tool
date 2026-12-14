@@ -6,10 +6,9 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
 
-export default function RouteAtoms({model,fraction,children}){
+export default function RouteAtoms({model,fraction,children,selection,onSelect}){
   const host=useRef(null),update=useRef(null);
   const savedView=useRef(null),highlight=useRef(null);
-  const [which,choose]=useState(null);
   const [failed,fail]=useState(false);
   const [picked,pick]=useState(null),[hovered,hover]=useState(null);
   const valences=useMemo(()=>{
@@ -30,7 +29,7 @@ export default function RouteAtoms({model,fraction,children}){
     return f===0 || v.before===v.after?v.before:f===1?v.after:v.before+"→"+v.after;
   }
   useEffect(()=>{
-    pick(null);hover(null);choose(null);
+    pick(null);hover(null);
     const container=host.current;
     let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:true});}
@@ -63,7 +62,6 @@ export default function RouteAtoms({model,fraction,children}){
       draw();
     };
     const reagentIds=new Set(model.reagentAtoms??[]);
-    const notes=model.annotations??[];
     const tags=atoms.map((_,i)=>{
       const tag=document.createElement("span");
       tag.className="routeElementLabel";tag.textContent=model.symbols[i];tag.dataset.atom=i;
@@ -209,6 +207,7 @@ export default function RouteAtoms({model,fraction,children}){
     };
   },[model]);
   useEffect(()=>update.current?.(fraction),[model,fraction]);
+  useEffect(()=>highlight.current?.(selection?.atoms),[model,selection]);
   const inspected=hovered??picked;
   const changing=fraction>0 && fraction<1?valences.flatMap((v,i)=>v.before!==v.after?[i]:[]):[];
   return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">{failed&&<p>3D graphics are unavailable. Choose the projection to inspect this step.</p>}</div>
@@ -216,12 +215,12 @@ export default function RouteAtoms({model,fraction,children}){
     {children}
     <div className="routeSceneKey" aria-label="Compounds and atom labels">
       {[...(model.participants??[]),...(model.productStructure?[{structure:model.productStructure,atoms:model.productAtoms,target:true}]:[])].map((p,i)=>
-        <button type="button" key={i} aria-pressed={which===i} onClick={()=>{
-          choose(which===i?null:i);highlight.current?.(which===i?[]:p.atoms);
-        }}>{p.target?"Target · ":""}{p.label??<MoleculeName structure={p.structure} fallback={p.target?"Product structure":"Input "+(i+1)}/>}</button>)}
+        <button type="button" key={i} aria-pressed={selection?.atoms===p.atoms} onClick={e=>onSelect({
+          term:e.currentTarget.textContent,atoms:p.atoms,changes:p.changes,endpoint:p.target?"end":undefined
+        })}>{p.target?"Target · ":""}{p.label??<MoleculeName structure={p.structure} fallback={p.target?"Product structure":"Input "+(i+1)}/>}</button>)}
     </div>
     <small>Select a compound to highlight its atoms. Drag to rotate and scroll to zoom.</small>
-    {which!=null && model.participants?.[which]?.changes?.length>0 && <p>{model.participants[which].changes.join(" · ")}</p>}
+    {!!selection?.changes?.length && <p>{selection.changes.join(" · ")}</p>}
     {!!model.coordination?.length && <small>Dashed blue bonds show ether oxygen coordination to Mg.</small>}
     {inspected!=null && valences[inspected] && <output>{valences[inspected].name} {inspected+1} · Valence {current(inspected,fraction)} · Usual {valences[inspected].usual}</output>}
     {changing.length>0 && <p className="changingValence"><b>Changing valence</b> · {changing.map(i=>model.symbols[i]+(i+1)+" "+valences[i].before+" → "+valences[i].after).join(" · ")}</p>}

@@ -1,7 +1,8 @@
 "use client";
 import FullscreenButton from "./fullscreen-button";
+import {chemicalText,referenceIndex} from "./chemical-references";
 import {elementColor} from "./element-colors";
-import {MoleculeInput,MoleculeName,resolveName} from "./molecule-name";
+import {MoleculeInput,MoleculeName} from "./molecule-name";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import Builder from "./builder";
@@ -9,7 +10,7 @@ import RoutePlanner from "./route-planner";
 import BenzeneHome,{workspaces} from "./benzene-home";
 import "./workspaces.css";
 import ChemicalLibrary from "./chemical-library";
-import Tautomers from "./tautomers";
+import StructuralIsomers from "./structural-isomers";
 import StereoCompare from "./stereo-compare";
 import Resonance from "./resonance";
 import {animateTrial} from "./approach-trial";
@@ -27,7 +28,7 @@ const options = {
   strength:["auto","strong","weak"], temperature:["Low","Normal","High"]
 };
 
-function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,aromaticStrokes,sites}) {
+function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,aromaticStrokes,sites,highlighted}) {
   const [angle,rotate] = useState([.55,-.2]);
   const pointer = useRef(null);
   const [atoms, coords, bonds, partial, near] = frame;
@@ -91,6 +92,7 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
     {[...bonds,...partial].map(([a,b])=><line key={pairKey(a,b)} data-bond={pairKey(a,b)} className="pickBond"
       x1={points[a][0]} y1={points[a][1]} x2={points[b][0]} y2={points[b][1]} stroke="transparent" strokeWidth="10"/>)}
     {order.map(i=><g key={i} data-atom={i} style={{cursor:"pointer"}}><circle cx={points[i][0]} cy={points[i][1]} r={atoms[i]==="H"?4:10} fill={elementColor(atoms[i])}/>{atoms[i]!=="H"&&<text x={points[i][0]} y={points[i][1]+4} textAnchor="middle" fontSize="11" fill="white">{atoms[i]}</text>}</g>)}
+    {highlighted?.map(i=><circle key={i} cx={points[i][0]} cy={points[i][1]} r={atoms[i]==="H"?7:14} fill="none" stroke="#6749a9" strokeWidth="3" pointerEvents="none"/>)}
     {[[sites?.["leaving group"],"Leaving group"],[sites?.nucleophile,"Nucleophile"]].filter(([i])=>i!=null).map(([i,label])=>
       <g key={label} pointerEvents="none"><circle cx={points[i][0]} cy={points[i][1]} r="12" fill="none" stroke={label==="Leaving group"?"#a25829":"#08796b"} strokeWidth="2"/>
         <text x={points[i][0]} y={points[i][1]+24} textAnchor="middle" className="transferLabel">{label}</text></g>)}
@@ -115,7 +117,7 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
   </svg>;
 }
 
-function ProtonTransfer({frame,sites}){
+function ProtonTransfer({frame,sites,linked}){
   const h=sites.target,base=sites.base;
   const weight=other=>{
     const connects=([a,b])=>(a===h&&b===other)||(a===other&&b===h);
@@ -125,7 +127,7 @@ function ProtonTransfer({frame,sites}){
   return <div className="protonTransfer"><strong>β-H transfer</strong>
     <label>Cβ–H <meter min="0" max="1" value={weight(sites["beta carbon"])}/></label>
     <label>Base–H <meter min="0" max="1" value={accepted}/></label>
-    <span>{accepted===1?"The conjugate acid holds the β-hydrogen.":accepted===0?"The β-hydrogen is bonded to carbon.":"The base accepts the β-hydrogen as the C–H bond breaks."}</span></div>;
+    <span>{linked(accepted===1?"The conjugate acid holds the β-hydrogen.":accepted===0?"The β-hydrogen is bonded to carbon.":"The base accepts the β-hydrogen as the C–H bond breaks.")}</span></div>;
 }
 
 function ReactionAnalysis({result}){
@@ -165,6 +167,18 @@ function Results({result,embedded=true}){
     }
   },[result,embedded]);
   const row=result.rows[index], frame=row?.frames[t];
+  const [chemical,setChemical]=useState(null);
+  const highlighted=chemical?.row===row?chemical?.atoms:null;
+  const refs=useMemo(()=>{
+    const sites=row?.cameraAtoms??{};
+    const aliases={"leaving group":["departing group"],"reaction center":["reacting carbon"],
+      "β-hydrogen":["beta hydrogen","β-H"],"beta carbon":["β-carbon"]};
+    const targets=Object.entries(sites).map(([name,i])=>({terms:[name,...(aliases[name]??[])],atoms:[i]}));
+    return referenceIndex([...targets,...(row?.textTargets??[])]);
+  },[row]);
+  const linked=text=>chemicalText(text,refs,highlighted,target=>{
+    play(false);setChemical(highlighted===target.atoms?null:{row,atoms:target.atoms});
+  });
   const [inspection,inspect]=useState(null);
   const catalog=useMemo(()=>reactionBonds(row),[row]);
   const geometry=useMemo(()=>inspection!==null && catalog && frame?bondFrame(catalog,frame):null,[inspection,catalog,frame]);
@@ -193,7 +207,7 @@ function Results({result,embedded=true}){
     },80);
     return ()=>clearTimeout(timer);
   },[playing,t,row]);
-  const caption=point?<aside className="teachingPoint" role="status"><strong>{point.title}</strong><p>{point.text}</p></aside>:<p>{frame?.[5]}</p>;
+  const caption=point?<aside className="teachingPoint" role="status"><strong>{linked(point.title)}</strong><p>{linked(point.text)}</p></aside>:<p>{linked(frame?.[5])}</p>;
   const dialog = useRef(null);
   const [immersive,setImmersive] = useState(false);
   const [initialEye,setInitialEye]=useState(-1);
@@ -243,10 +257,10 @@ function Results({result,embedded=true}){
       <small>Green arrows show productive alignment. Select a dashed red arrow to try a disfavored approach.</small>
       <div>{point.approaches.map((path,i)=><button type="button" key={path.label} onClick={()=>tryApproach(i)}
         aria-pressed={trial?.index===i}>{path.label}</button>)}</div>
-      {approach && <p role="status"><b>{approach.label}.</b> {approach.reason} <small>The outlined donor shows the trial.</small></p>}
+      {approach && <p role="status"><b>{approach.label}.</b> {linked(approach.reason)} <small>The outlined donor shows the trial.</small></p>}
     </div>:row?.teachingPoints?.some(p=>p.approaches?.length) && <div><button type="button"
       onClick={()=>{const points=row.teachingPoints.filter(p=>p.approaches?.length);play(false);setTime((points.find(p=>p.frame>=t)??points[points.length-1]).frame);}}>Explore attack angles</button></div>}
-    {frame && row.cameraAtoms?.base!==undefined && <ProtonTransfer frame={frame} sites={row.cameraAtoms}/>}
+    {frame && row.cameraAtoms?.base!==undefined && <ProtonTransfer frame={frame} sites={row.cameraAtoms} linked={linked}/>}
     <button onClick={()=>inspectPair(null)}>{transition?"Compare SN2 overlaps":"Inspect bond orbitals"}</button>
     {!immersive && row?.hasBenzene && <Resonance/>}
     <div className="checks"><label><input type="checkbox" checked={clouds} onChange={e=>setClouds(e.target.checked)}/> Electron clouds</label><label><input type="checkbox" checked={contacts} onChange={e=>setContacts(e.target.checked)}/> Close contacts</label></div>
@@ -262,7 +276,7 @@ function Results({result,embedded=true}){
     </select></label>
     {row.hasBenzene && (view==="2D" || !frame) && <Resonance/>}
     {view==="2D"?structures:frame?<><div className="mechanismCanvas">
-      <Model point={point} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} frame={frame} radii={row.radii} clouds={clouds} contacts={contacts} aromaticStrokes={row.aromaticStrokes} sites={row.cameraAtoms}/>
+      <Model point={point} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} frame={frame} radii={row.radii} clouds={clouds} contacts={contacts} aromaticStrokes={row.aromaticStrokes} sites={row.cameraAtoms} highlighted={highlighted}/>
       <FullscreenButton onClick={()=>openCamera()}/>
     </div>
     {controls}
@@ -270,19 +284,12 @@ function Results({result,embedded=true}){
       {immersive && <div className="cinemaLayout">
         <div className="toolbar"><h2>{row.path}</h2><button onClick={closeCamera}>Exit fullscreen</button></div>
         {row.hasBenzene && <Resonance/>}
-        <AtomCamera initialEye={initialEye} row={row} t={t} clouds={clouds} contacts={contacts} onBond={inspectPair} onTrial={tryApproach} trial={trial}/>
+        <AtomCamera initialEye={initialEye} row={row} t={t} clouds={clouds} contacts={contacts} onBond={inspectPair} onTrial={tryApproach} trial={trial} highlighted={highlighted}/>
         {controls}{caption}{inspector}
       </div>}
     </dialog>{!immersive && inspector}
     {caption}<small>Drag to rotate. Click an atom for its viewpoint or a bond to inspect its overlap. Blue halos represent approximate cloud extent. Red lines indicate possible steric repulsion. Time is illustrative.</small></>:<>{structures}<p>{row.geometryNote || "3D coordinates are unavailable for this pathway."} Its reactant and product are shown in 2D.</p></>}
-    <footer><span><MoleculeName structure={row.smiles}/></span><a href={row.image} download="product.svg">Save product image</a><button onClick={async()=>{
-      const lines=await Promise.all(result.rows.map(async r=>{
-        const name=await resolveName(r.smiles)??"IUPAC name unavailable";
-        return [r.path,name,r.percent].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",");
-      }));
-      const link=document.createElement("a");link.download="predictions.csv";
-      link.href="data:text/csv;charset=utf-8,"+encodeURIComponent(["pathway,product_iupac_name,model_share_percent",...lines].join("\n"));link.click();
-    }}>Export CSV</button></footer>
+    <footer><span><MoleculeName structure={row.smiles}/></span><a href={row.image} download="product.svg">Save product image</a></footer>
     {result.rows.some(r=>r.productRank) && <section className="productComparison" aria-label="Product selectivity">
       {result.rows.map((r,i)=>r.productRank && <details key={r.path+r.smiles} open={r.productRank==="Predicted major"}>
         <summary>{r.productRank} within {r.family} · <MoleculeName structure={r.smiles}/><img className="productThumb" src={r.image} alt="Compact product structure"/></summary><img src={r.image} alt="Product structure"/><p>{r.rankReason}</p>
@@ -351,7 +358,7 @@ export default function Page(){
   {mode!=="organic-synthesis" && !isomerism && <h1>{destinations.find(w=>w.id===mode)?.name}</h1>}
   {mode==="molecule-search" && <ChemicalLibrary standalone {...libraryQuery} build={()=>openBuilder("molecule-search")}/>}
   {isomerism && <><div className="workspaceTitle"><h1>Isomerism</h1><nav className="isomerChoices" aria-label="Isomerism topics">{isomerTopics.map(({id,name})=><a key={id} href={"#"+id} aria-current={isomerTopic===id?"page":undefined}>{name}</a>)}</nav></div>
-    {mode==="structural-isomerism" && <Tautomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}
+    {mode==="structural-isomerism" && <StructuralIsomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}
   {isomerTopic==="stereochemistry" && <StereoCompare values={pair} change={setStructure} build={k=>openBuilder("stereochemistry:"+k)}/>}
   {mode==="polarimetry" && <StereoDemo/>}
   {(mode==="organic-synthesis" || plannerVisited) && <div hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={slot=>openBuilder("organic-synthesis:"+slot)}/></div>}

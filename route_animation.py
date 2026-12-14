@@ -43,7 +43,7 @@ def leaving_groups(model, group):
             "esterification","methyl-ester","n-formylation","chromate-ester"}:
             name="Water after protonation"
         if not name:
-            annotations.append(dict(atom=root,label="Fragment absent from target",kind="fragment",
+            annotations.append(dict(atom=root,atoms=sorted(fragment),label="Fragment absent from target",kind="fragment",
                 detail="The target omits this fragment. Its final chemical form is unresolved."))
             continue
         # Translate the whole fragment away from its attached atom, preserving internal bonds.
@@ -62,13 +62,18 @@ def leaving_groups(model, group):
             normal/=np.linalg.norm(normal)
             location=np.array(end[root])+.96*(-.25*axis+.968*normal)
             model["after"].append([root,len(symbols),1])
+            fragment.add(len(symbols))
+            model.setdefault("textTargets",[]).append(dict(
+                terms=["Acidification","H⁺","additional hydrogen","proton exchange","acidic medium"],
+                atoms=[len(symbols)], caption="Hydrogen supplied by the acidic medium", endpoint="end"))
             symbols.append("H")
             start.append(None)
             end.append(location.round(3).tolist())
             detail="The oxygen is protonated and leaves as water. The additional hydrogen represents proton exchange with the acidic medium."
         if name=="Alkoxy group":
             detail="The acyl carbon–oxygen bond breaks. The departing alkoxide can accept a proton to form the alcohol."
-        annotations.append(dict(atom=root,atoms=sorted(fragment),label=name+" · leaving group",kind="leaving",detail=detail))
+        annotations.append(dict(atom=root,atoms=sorted(fragment),label=name+" · leaving group",kind="leaving",detail=detail,
+                                endpoint="end" if name=="Water after protonation" else None))
     model["annotations"]=annotations
 
 
@@ -139,7 +144,8 @@ def added_reagent(model,group,geometry):
             model["start"][i]=point.round(3).tolist()
         model["before"].extend([indices[a],indices[b],n] for a,b,n in bonds)
         model["reagentAtoms"].extend(indices)
-        model["annotations"].append(dict(atom=indices[0],label=label,kind="reagent"))
+        model.setdefault("participants",[]).append(dict(label=label,structure=smiles,atoms=list(indices)))
+        model["annotations"].append(dict(atom=indices[0],label=label,atoms=list(indices),kind="reagent"))
         return True
     gained={}
     for a,b,_ in model["after"]:
@@ -203,6 +209,9 @@ def added_reagent(model,group,geometry):
             model["after"].append([extra if i==proton else i for i in edge[:2]]+[n])
         model["reagentAtoms"].extend(acid)
         model["end"][extra]=model["start"][proton]
+        model["participants"].extend([
+            dict(label="Acid proton donor",structure="[OH3+]",terms=["H⁺","hydronium"],atoms=acid),
+            dict(label="Attacking water",structure="O",atoms=water)])
         model["annotations"]=[dict(atom=acid[0],label="Acid / water",kind="reagent"),
                               dict(atom=oxygen,label="Attacking water",kind="reagent")]
         stages=transfer_stages(model,water,[],[
@@ -247,7 +256,8 @@ def added_reagent(model,group,geometry):
                 ids.append(i)
             model["before"].extend([ids[a],ids[b],n] for a,b,n in bonds)
             model["reagentAtoms"].extend(ids)
-            model["annotations"].append(dict(atom=ids[0],label=label,kind="reagent"))
+            model["participants"].append(dict(label=label,structure=smiles,atoms=ids))
+            model["annotations"].append(dict(atom=ids[0],label=label,atoms=ids,kind="reagent"))
             return ids
         if group=="borohydride":
             if "C" not in by_element:return

@@ -32,7 +32,8 @@ def add_ether(model, geometry, forming):
             model[phase].extend([a+offset,b+offset,n] for a,b,n in bonds)
         atoms=list(range(offset,offset+len(elements)))
         model["reagentAtoms"].extend(atoms)
-        model.setdefault("participants",[]).append(dict(label="Diethyl ether",atoms=atoms))
+        model.setdefault("participants",[]).append(dict(label="Diethyl ether",structure="CCOCC",atoms=atoms,
+            terms=["Dry diethyl ether","dry ether","ether","(C₂H₅)₂O"]))
         model.setdefault("coordination",[]).append(dict(donor=offset+oxygen,metal=mg,forming=forming))
     model["action"]=("Magnesium inserts into the carbon–halogen bond. " if forming else
                      "The organomagnesium carbon forms a C–C bond to the carbonyl carbon. The carbonyl π bond opens and its oxygen binds magnesium, giving the alkoxide. ")
@@ -64,6 +65,6 @@ def water_transfer(model):
     model["before"].extend([[oxygen,proton,1],[oxygen,other,1]])
     model["after"].extend([[oxygen,other,1],[oxygen,mg,1],[mg,halogen,1]])
     model["reagentAtoms"].extend([oxygen,proton,other])
-    model.setdefault("participants",[]).append(dict(label="Water · proton donor",atoms=[oxygen,proton,other]))
+    model.setdefault("participants",[]).append(dict(label="Water · proton donor",structure="O",atoms=[oxygen,proton,other]))
     model["annotations"]=[dict(atom=proton,label="Transferred hydrogen",kind="reagent")]
     model["action"]="Follow the same hydrogen from water to the product. Its O–H bond to water breaks as the new bond forms. The remaining hydroxide is shown with magnesium halide; salt speciation in solution can vary."

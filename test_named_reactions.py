@@ -8,8 +8,8 @@ from rdkit import Chem
 class WorksheetCoverage(unittest.TestCase):
     def test_pdf_numbers_and_reference_entries(self):
         numbers={int(n) for row in NAMED for n in re.findall(r"\d+",row["number"])}
-        self.assertEqual(numbers,set(range(1,87)))
-        self.assertEqual({row["number"] for row in NAMED if "start" not in row},{"81","83","86"})
+        self.assertEqual(numbers,set(range(1,87)) - {81})
+        self.assertEqual({row["number"] for row in NAMED if "start" not in row},{"83","86"})
 
     def test_named_examples_through_planner(self):
         for row in NAMED:

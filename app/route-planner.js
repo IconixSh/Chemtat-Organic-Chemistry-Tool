@@ -1,6 +1,6 @@
 "use client";
 import {MoleculeInput,MoleculeName,MoleculeNames} from "./molecule-name";
-import {Fragment,useEffect,useId,useRef,useState} from "react";
+import {Fragment,useEffect,useId,useMemo,useRef,useState} from "react";
 import FullscreenButton from "./fullscreen-button";
 import ResultHeader from "./result-header";
 import ConditionPicker from "./condition-picker";
@@ -10,6 +10,7 @@ import Resonance from "./resonance";
 import ChemicalLibrary from "./chemical-library";
 import {elementColor} from "./element-colors";
 import RouteAtoms from "./route-atoms";
+import {ChemicalLink,chemicalText,sceneReferences} from "./chemical-references";
 
 async function post(path,body,signal){
   const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
@@ -86,6 +87,30 @@ function BondAnimation({step,steps,MechanismViewer}){
     }
   }
   const reaction=stage?.reaction??step;
+  const refs=useMemo(()=>sceneReferences(model,reaction.reagentRoles),[model,reaction.reagentRoles]);
+  const [selection,setSelection]=useState(null);
+  const selected=selection?.model===model?selection:null;
+  function highlight(target){
+    play(false);
+    if(selected?.atoms===target.atoms && selected.term===target.term){setSelection(null);return;}
+    if(!target.atoms.length && stage){
+      // A condition can belong to a later workup within the same reaction.
+      for(const [i,other] of step.stages.entries()){
+        if(other.number!==stage.number || other.model===model)continue;
+        const mapped=sceneReferences(other.model,reaction.reagentRoles).get(target.term);
+        if(mapped?.atoms.length){
+          jump(i,mapped.endpoint==="end");
+          setSelection({model:other.model,...mapped});
+          return;
+        }
+      }
+    }
+    setSelection({model,...target});
+    if(!target.atoms.length)return;
+    if(target.endpoint==="end" || (f===0 && target.atoms.every(i=>!start[i])))jump(stageNumber,true);
+    else if(target.endpoint==="start" || (f===1 && target.atoms.every(i=>!end[i])))jump(stageNumber);
+  }
+  const linked=text=>chemicalText(text,refs,selected?.atoms,highlight);
   const selectStep=(index,part)=>{
     const selected=steps[index];
     const product=part==="product";
@@ -98,20 +123,22 @@ function BondAnimation({step,steps,MechanismViewer}){
     {sequence && <><h3>{stage.label}</h3>
       <p>{reaction.evidence??(reaction.publication?"Reported":"Predicted")} · <MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></p>
       </>}
-    <strong>{stage?.reagent??step.reagent}</strong>
-    <p>{stage?.action??model.action??step.rationale}</p>
+    <strong>{linked(stage?.reagent??step.reagent)}</strong>
+    <p>{linked(stage?.action??model.action??step.rationale)}</p>
+    {selected && <p className="highlightStatus" role="status">{selected.caption??("Highlighted · "+selected.term)}</p>}
     {sequence && <details id={reasonId} open={reason===reaction}>
       <summary onClick={e=>{e.preventDefault();setReason(reason===reaction?null:reaction);}}>Why this reagent?</summary>
-      {reaction.preference && <strong>{reaction.preference}</strong>}
-      <p>{reaction.rationale} {reaction.selectionReason} {reaction.reference && <a href={reaction.reference}>Reaction background</a>}</p>
+      {reaction.preference && reaction.preference!=="Introductory textbook choice" && <strong>{reaction.preference}</strong>}
+      <p>{linked(reaction.rationale)} {linked(reaction.selectionReason)} {reaction.reference && <a href={reaction.reference}>Reaction background</a>}</p>
     </details>}
-    {sequence && <StepDetails key={stage.number} step={reaction}/>}
+    {sequence && <StepDetails key={stage.number} step={reaction} linked={linked}/>}
     <details><summary>Bond changes, conditions and evidence</summary>
-      {!!model.bondChanges?.length && <p>{model.bondChanges.join(" · ")}. Select an atom to see its number.</p>}
-      {model.annotations?.filter(n=>n.detail).map(n=><p key={n.atom}><b>{n.label}.</b> {n.detail}</p>)}
-      {!!reaction.reagentRoles?.length && <ul>{reaction.reagentRoles.map((r,i)=><li key={i}><b>{r.name}</b> · {r.formula} · {r.role}</li>)}</ul>}
+      {model.annotations?.filter(n=>n.detail).map(n=><p key={n.atom}><b><ChemicalLink
+        target={n.atoms?{term:n.label,atoms:n.atoms,endpoint:n.endpoint}:refs.get(n.label)}
+        selected={selected?.atoms} onSelect={highlight}>{n.label}</ChemicalLink>.</b> {linked(n.detail)}</p>)}
+      {!!reaction.reagentRoles?.length && <ul>{reaction.reagentRoles.map((r,i)=><li key={i}><b>{linked(r.name)}</b> · {linked(r.formula)} · {linked(r.role)}</li>)}</ul>}
       {sequence && <Precedent key={stage.number} reactant={reaction.reactant} target={reaction.product}/>}
-      <p>{model.spatial?"Motion interpolates modeled endpoint structures.":"Planar coordinates were used where a 3D conformer was unavailable."} Green bonds form and rust bonds break. Atoms entering or leaving the modeled structures fade. Elementary intermediates and byproducts require separate mechanism data.</p>
+      <p>Green bonds form and rust bonds break.</p>
     </details>
     {!!model.reagentAtoms?.length && <small>{model.contextReagent?`Teal marks ${model.contextReagent}. Gold marks the atoms whose bonding changes. The reagent is shown for context because its individual transfers are unresolved.`:"Teal marks atoms from the reagent or partner. Gold marks reacting substrate atoms."}</small>}
   </>;
@@ -130,7 +157,7 @@ function BondAnimation({step,steps,MechanismViewer}){
     </div>
     <div className="reactionStage">
     <FullscreenButton expanded={enlarged} onClick={toggleFullscreen}/>
-    {!projection && <RouteAtoms model={model} fraction={f}>{notes}</RouteAtoms>}
+    {!projection && <RouteAtoms model={model} fraction={f} selection={selected} onSelect={highlight}>{notes}</RouteAtoms>}
     {projection && <div className="stageNotes">{notes}
       <label>Orbit <input type="range" min="-3.14" max="3.14" step=".02" value={yaw} onChange={e=>turn(+e.target.value)}/></label>
       <label>Tilt <input type="range" min="-1.57" max="1.57" step=".02" value={pitch} onChange={e=>tilt(+e.target.value)}/></label>
@@ -148,6 +175,7 @@ function BondAnimation({step,steps,MechanismViewer}){
         })}</g>;
       })}
       {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
+        {selected?.atoms.includes(i) && <circle cx={x} cy={y} r="11" fill="none" stroke="#6749a9" strokeWidth="2.5"/>}
         <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{symbols[i]}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
@@ -247,10 +275,10 @@ function NamedScheme({name}){
   return <RouteLine steps={result.steps}/>;
 }
 
-function StepDetails({step}){
+function StepDetails({step,linked}){
   return <>
     {step.publication && <a href={step.publication}>Open source record</a>}
-    {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{topic.explanation}</p></details>)}
+    {step.worksheetTopics?.map(topic=><details key={topic.name}><summary>{topic.name}</summary><p>{linked(topic.explanation)}</p></details>)}
     {step.alternatives && <details><summary>Alternative reagents</summary>
       {step.alternatives.length?step.alternatives.map(a=><details key={a.reagent}><summary>{a.reagent}</summary><p>{a.rationale}</p></details>):
         <p>No other enabled reagent gives this product in one modeled step.</p>}
@@ -436,6 +464,5 @@ export default function RoutePlanner({MechanismViewer,built,build}){
       <ResultHeader title={<>{result.steps.length}-step route to <MoleculeName structure={result.steps.at(-1).product}/></>} action="Plan new synthesis" onEdit={()=>setResult(null)}/>
       {result.message && <p role="status">{result.message}</p>}
       <SequenceAnimation steps={result.steps} MechanismViewer={MechanismViewer}/></>}
-    <small>The search matches functional groups and exact target graphs, including specified stereochemistry. Site selectivity, reagent compatibility, yields and experimental feasibility require review. A partner can supply the second reactant for esterification or Suzuki coupling.</small>
   </div></div></>;
 }

@@ -10,6 +10,20 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_chromate_explanation_targets_follow_transferred_atoms(self):
+        step,=search("CCO","CC=O",["dichromate-alcohol"])["steps"]
+        first=step["stages"][0]["model"]
+        refs={term:target for target in first["textTargets"] for term in target["terms"]}
+        self.assertIs(refs["Potassium dichromate"],refs["K₂Cr₂O₇"])
+        self.assertEqual(refs["K₂Cr₂O₇"]["atoms"],first["participants"][1]["atoms"])
+        proton,=refs["H⁺"]["atoms"]
+        self.assertIsNone(first["start"][proton])
+        self.assertIsNotNone(first["end"][proton])
+        water=refs["water"]["atoms"]
+        self.assertIn(proton,water)
+        self.assertEqual(sorted(first["symbols"][i] for i in water),["H","H","O"])
+        self.assertEqual(refs["chromate ester"]["atoms"],first["productAtoms"])
+
     def test_grouped_grignard_sequence(self):
         from rdkit import Chem
         groups=[["component:Mg","component:(C₂H₅)₂O"],["component:CH₃CHO"],["component:H₂O"]]

@@ -5,6 +5,7 @@ import { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
 
 import structures from "./menthol-geometry.json";
 import {sampleAngle,transmissionAmplitude} from "./polarimetry.mjs";
+import {createBenchLabels} from "./optics-labels";
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const beamColor = 0xffce72;
@@ -86,10 +87,11 @@ export function createOpticsScene(host,onBond) {
     }
     return group;
   }
-  box(0,-1.25,0,11.8,.18,1.45,base);
+  const rail=box(0,-1.25,0,11.8,.18,1.45,base);
   for(const x of [-5,-3,-1,1,3,5]) box(x,-.94,0,.13,.61,.15,hardware);
-  box(-5.16,0,0,.62,.98,1.06,base); box(-4.82,0,0,.06,.52,.55,glow);
-  filter(-3);
+  const lamp=box(-5.16,0,0,.62,.98,1.06,base);
+  box(-4.82,0,0,.06,.52,.55,glow);
+  const polarizer=filter(-3);
   const analyzer=filter(3);
   const axisMark=new THREE.MeshBasicMaterial({color:0x77dacf});
   bond(analyzer,V(.08,-.98,0),V(.08,.98,0),axisMark,.046);
@@ -101,7 +103,7 @@ export function createOpticsScene(host,onBond) {
   const cell=new THREE.Mesh(new THREE.CylinderGeometry(.69,.69,2.36,40,1,true),
     new THREE.MeshBasicMaterial({color:0x9ddddd,transparent:true,opacity:.15,depthWrite:false,side:THREE.DoubleSide}));
   cell.rotation.z=Math.PI/2; bench.add(cell);
-  box(5,0,0,.12,2.05,1.96,new THREE.MeshPhongMaterial({color:0xb4beb8}));
+  const screen=box(5,0,0,.12,2.05,1.96,new THREE.MeshPhongMaterial({color:0xb4beb8}));
   const spotMaterial=new THREE.MeshBasicMaterial({color:beamColor,transparent:true,depthWrite:false});
   const spot=new THREE.Mesh(new THREE.CircleGeometry(.44,36),spotMaterial);
   spot.rotation.y=-Math.PI/2; spot.position.x=4.925; bench.add(spot);
@@ -122,6 +124,17 @@ export function createOpticsScene(host,onBond) {
 
   const {molecule,select,geometry}=mentholModel();
   molecule.scale.setScalar(.16); scene.add(molecule);
+  const labels=createBenchLabels(host,[
+    {name:"Light source",object:lamp,anchor:V(0,.49,0),top:true},
+    {name:"Polarizer",object:polarizer,anchor:V(0,.85,0),top:true},
+    {name:"Sample cell",object:bench,anchor:V(-.85,.67,0),top:true},
+    {name:"Analyzer",object:bench,anchor:V(3,1.08,0),top:true},
+    {name:"Screen",object:screen,anchor:V(0,1,0),top:true},
+    {name:"Light beam",object:bench,anchor:V(-4,0,0),top:false},
+    {name:"Sample molecule",object:molecule,anchor:V(0,0,0),top:false},
+    {name:"Analyzer axis",object:analyzer,anchor:V(.08,-.92,0),top:false},
+    {name:"Bench rail",object:rail,anchor:V(4.1,0,.72),top:false}
+  ]);
   let angle=0, rotation=sampleAngle("neomenthol"), close=false, running=false, phase=0, frame=0, previous=0;
   const surface=renderer.domElement;
   let press=null;
@@ -145,7 +158,8 @@ export function createOpticsScene(host,onBond) {
   surface.addEventListener("pointerdown",down);surface.addEventListener("pointermove",move);
   surface.addEventListener("pointerup",release);
   const render=()=>renderer.render(scene,camera);
-  orbit.addEventListener("change",render);
+  function cameraChanged(){render();labels.update(camera);}
+  orbit.addEventListener("change",cameraChanged);
   function drawLight() {
     const amplitude=transmissionAmplitude(angle,rotation);
     analyzer.rotation.x=-angle*rad;
@@ -178,7 +192,7 @@ export function createOpticsScene(host,onBond) {
     orbit.target.set(0,0,0);
     const distance=(close?2.3:12.8)/Math.min(1.35,camera.aspect);
     camera.position.copy(close?V(.15,.13,1):V(-.34,.32,1)).normalize().multiplyScalar(distance*1.66);
-    orbit.update(); render();
+    orbit.update(); cameraChanged();
   }
   const resize=new ResizeObserver(()=>{
     const {width,height}=host.getBoundingClientRect();
@@ -190,9 +204,9 @@ export function createOpticsScene(host,onBond) {
   return {
     geometry,
     sample(id){select(id);rotation=sampleAngle(id);drawLight();},
-    analyzer(value){angle=value;drawLight();},
+    analyzer(value){angle=value;drawLight();labels.update(camera);},
     focus(value){
-      close=value;bench.visible=!close;
+      close=value;bench.visible=!close;labels.show(!close);
       scene.background.set(getComputedStyle(host).getPropertyValue(close?"--model-bg":"--scene").trim());
       fit();playback();
     },
@@ -205,7 +219,7 @@ export function createOpticsScene(host,onBond) {
     dispose(){
       surface.removeEventListener("pointerdown",down);surface.removeEventListener("pointermove",move);
       surface.removeEventListener("pointerup",release);
-      cancelAnimationFrame(frame);resize.disconnect();orbit.dispose();
+      cancelAnimationFrame(frame);resize.disconnect();orbit.removeEventListener("change",cameraChanged);orbit.dispose();labels.dispose();
       const materials=new Set(), geometries=new Set();
       scene.traverse(obj=>{if(obj.geometry)geometries.add(obj.geometry);if(obj.material)materials.add(obj.material);});
       geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());

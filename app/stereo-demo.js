@@ -42,7 +42,7 @@ export default function StereoDemo() {
       <div className="opticsViewport">
         <div ref={host} className="opticsScene" role="img" aria-label={close?
           "Rotatable ball-and-stick model of "+sample.name:
-          "3D optical bench with a light source, polarizer, sample cell, rotating analyzer and projection screen"}/>
+          "Optical bench. The light beam travels from the source through the polarizer, sample cell and rotating analyzer to the screen. Labels identify the sample molecule, analyzer transmission axis and bench rail."}/>
         <div className="opticsZoom">
           <button aria-label="Zoom in" onClick={()=>scene.current.zoom(.8)}>+</button>
           <button aria-label="Zoom out" onClick={()=>scene.current.zoom(1.25)}>−</button>
@@ -57,7 +57,7 @@ export default function StereoDemo() {
       </div>
       <p className="opticsLegend">{close?
         "Carbon is slate, oxygen is red and hydrogen is ivory. Click a bond to inspect its σ overlap.":
-        "Lamp → polarizer → sample → analyzer → screen. The gold wave turns inside the sample cell. The teal bar marks the analyzer’s transmission axis."}</p>
+        "The gold wave turns inside the sample cell. The teal bar marks the analyzer’s transmission axis."}</p>
       {inspection && <BondInspector geometry={inspection.geometry} initialBond={inspection.index} onClose={()=>inspect(null)}/>}
     </div>
     <div className="opticsControls">
