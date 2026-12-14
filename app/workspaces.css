@@ -178,8 +178,35 @@ body:has(.routeAnimation.enlarged) { overflow:hidden; }
 .builderControls :is(h3,legend) { margin:8px 0 5px; font-size:18px; }
 .builderControls .editorFields { margin:4px 0; gap:6px; }
 .builderControls .editorFields label:first-child { grid-column:auto; }
-.editorFields.attachmentTools { grid-template-columns:minmax(80px,1fr) auto auto; }
+.editorFields.attachmentTools { grid-template-columns:minmax(80px,1fr) auto; }
 .builderControls .fragmentPalette { gap:5px; }
+.fragmentSearch { position:relative; margin:14px 0 10px; }
+.fragmentSearch label { display:block; margin:0 0 5px; text-transform:none; }
+.inlineAttach { position:relative; }
+.builder .inlineAttach input[type=search] {
+  width:100%; min-width:0; box-sizing:border-box; margin:0; padding:11px 82px 11px 10px; font:inherit;
+  background:white; border:1px solid var(--line); border-radius:7px;
+}
+.builder .inlineAttach button {
+  position:absolute; right:5px; top:50%; transform:translateY(-50%); margin:0;
+  width:70px; min-height:0; padding:6px 0; font-size:14px; border-radius:5px;
+}
+.builder .inlineAttach button:disabled { opacity:.5; cursor:default; }
+.fragmentMenu {
+  position:absolute; inset:calc(100% + 3px) 0 auto; z-index:5;
+  background:white; border:1px solid var(--line); border-radius:5px;
+  box-shadow:0 5px 16px var(--shadow);
+}
+.fragmentMenu [role=listbox] { max-height:min(31dvh,238px); overflow:auto; overscroll-behavior:contain; }
+.fragmentMenu [role=option] {
+  display:grid; grid-template-columns:56px 1fr auto; gap:8px; align-items:center;
+  padding:10px; cursor:grab; font-size:14px; user-select:none; touch-action:pan-y;
+}
+.fragmentMenu b { color:var(--accent); }
+.fragmentMenu small { color:var(--mute); }
+.fragmentMenu [aria-selected=true] { box-shadow:inset 3px 0 var(--accent); }
+.fragmentMenu .activeFragment,.fragmentMenu [role=option]:hover { background:var(--wash); }
+.fragmentMenu p { padding:8px 12px; }
 .builderControls button,.builderControls .fragmentPalette button { padding:6px 9px; font-size:14px; }
 .builderControls .editorFields label,.sendMolecule label { margin:0; text-transform:none; }
 .builderControls .sendMolecule { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:end; }

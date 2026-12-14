@@ -2,6 +2,8 @@
 import {elementColor} from "./element-colors";
 import {useRef,useState} from "react";
 
+import {ModelBoard} from "./studio";
+
 export default function PairView({models}){
   const [overlap,setOverlap]=useState(0),[angle,turn]=useState([0,.16]),[frame,twist]=useState(24);
   const [aligned,align]=useState(false);
@@ -22,7 +24,7 @@ export default function PairView({models}){
       const [x,y,z]=points[a],[u,v,w]=points[b],len=Math.hypot(u-x,v-y)||1;
       for(const off of order===2?[-2,2]:order===3?[-3,0,3]:[0]){
         const dx=off*(y-v)/len,dy=off*(u-x)/len;
-        parts.push([(z+w)/2,<line key={side+"b"+i+"-"+off} x1={x+dx} y1={y+dy} x2={u+dx} y2={v+dy} stroke={color} strokeWidth="2.4"/>]);
+        parts.push([Math.min(z,w),<line key={side+"b"+i+"-"+off} x1={x+dx} y1={y+dy} x2={u+dx} y2={v+dy} stroke={color} strokeWidth="2.4"/>]);
       }
     });
     points.forEach(([x,y,z],i)=>{
@@ -32,11 +34,12 @@ export default function PairView({models}){
     });
   });
   return <figure><figcaption>3D comparison · A in teal, B in rust. Drag to rotate both models.</figcaption>
-    <svg viewBox="0 0 420 190" style={{width:"100%",maxHeight:360,touchAction:"none",cursor:"grab"}} aria-label="Paired ball-and-stick molecular models"
+    <ModelBoard onReset={()=>turn([0,.16])}>
+    <svg viewBox="0 0 420 190" style={{width:"100%",touchAction:"none",cursor:"grab"}} aria-label="Paired ball-and-stick molecular models"
       onPointerDown={e=>{drag.current=[e.clientX,e.clientY,...angle];e.currentTarget.setPointerCapture(e.pointerId)}}
       onPointerMove={e=>{if(drag.current){const [x,y,a,b]=drag.current;turn([a+(e.clientX-x)/80,b+(e.clientY-y)/80]);}}}
       onLostPointerCapture={()=>{drag.current=null}}>
-      {parts.sort((a,b)=>a[0]-b[0]).map(p=>p[1])}</svg>
+      {parts.sort((a,b)=>a[0]-b[0]).map(p=>p[1])}</svg></ModelBoard>
     <label>Overlay models <input type="range" min="0" max="100" value={overlap} onChange={e=>{setOverlap(+e.target.value);align(true);}}/></label>
     <button onClick={()=>{align(!overlap);setOverlap(overlap?0:100);}}>{overlap?"Separate models":"Align and overlay"}</button>
     {torsion&&<label>Butane dihedral angle · {180-frame*5}° <input type="range" min="0" max="24" value={frame} onChange={e=>twist(+e.target.value)}/></label>}

@@ -10,6 +10,8 @@ import RoutePlanner from "./route-planner";
 import BenzeneHome,{workspaces} from "./benzene-home";
 import "./workspaces.css";
 import "./studio.css";
+import "./labs.css";
+import {ModelBoard,Glyph} from "./studio";
 import ChemicalLibrary from "./chemical-library";
 import StructuralIsomers from "./structural-isomers";
 import StereoCompare from "./stereo-compare";
@@ -56,7 +58,7 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
   },[trial,approach,angle,frame]);
   const order = atoms.map((_,i)=>i).sort((a,b)=>points[a][2]-points[b][2]);
   const line=([a,b],i,color,width,dash)=> <line key={i} x1={points[a][0]} y1={points[a][1]} x2={points[b][0]} y2={points[b][1]} stroke={color} strokeWidth={width} strokeDasharray={dash}/>;
-  return <svg viewBox="0 0 520 300" className="space" aria-label="3D reaction model. Drag or use arrow keys to rotate." tabIndex={0}
+  return <ModelBoard onReset={()=>rotate([.55,-.2])}><svg viewBox="0 0 520 300" className="space" aria-label="3D reaction model. Drag or use arrow keys to rotate." tabIndex={0}
     onKeyDown={e=>{if(e.key.startsWith("Arrow")){e.preventDefault();rotate(([x,y])=>[x+({ArrowLeft:-.12,ArrowRight:.12}[e.key]||0),y+({ArrowUp:-.12,ArrowDown:.12}[e.key]||0)]);}}}
     onPointerDown={e=>{
       if(e.button!==0 || !e.isPrimary || e.target.closest("[data-approach]")){pointer.current=null;return;}
@@ -115,7 +117,7 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
         r={scale*.95} fill="#d85d58" fillOpacity=".3" stroke="#ab312e" opacity="0"/>}
       <g ref={ghost}><circle r="10" fill="#fff5f0" stroke="#ab312e" strokeWidth="2"/><text textAnchor="middle" y="4" fontSize="10">Nu</text></g>
     </g>}
-  </svg>;
+  </svg></ModelBoard>;
 }
 
 function ProtonTransfer({frame,sites,linked}){
@@ -354,10 +356,14 @@ export default function Page(){
   const bromoethane=["ccbr","bromoethane"].includes(form.substrate.trim().toLowerCase());
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
   const conditionLabels={nucleophile:donorLabel,strength:donorLabel+" strength",solvent:"Solvent",temperature:"Temperature"};
-  const studio=mode==="organic-synthesis";
-  return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className={studio?"workspace studio":"workspace"}><header className="masthead"><strong><a className="workspaceHome" href="#home">{studio?<><b>Ct</b> Chemtat</>:"← Workspace index"}</a></strong>
+  const labTitles={"molecule-builder":"Structure editor","substitution-elimination":"Reaction predictor","molecule-search":"Chemical library"};
+  return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className="workspace studio" data-lab={isomerTopic}><header className="masthead"><strong><a className="workspaceHome" href="#home" aria-label="Chemtat home"><b>Ct</b> Chemtat</a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
-  {mode!=="organic-synthesis" && !isomerism && <h1>{destinations.find(w=>w.id===mode)?.name}</h1>}
+  {labTitles[mode] && <div className="workspaceTitle labTitle">
+    <h1>{destinations.find(w=>w.id===mode)?.name}</h1>
+    <span><Glyph name={mode==="molecule-builder"?"cube":"ring"}/>{labTitles[mode]}</span>
+    {mode!=="molecule-builder" && <button type="button" onClick={()=>openBuilder(mode==="molecule-search"?mode:mode+":substrate")}>Build molecule</button>}
+  </div>}
   {mode==="molecule-search" && <ChemicalLibrary standalone {...libraryQuery} build={()=>openBuilder("molecule-search")}/>}
   {isomerism && <><div className="workspaceTitle"><h1>Isomerism</h1><nav className="isomerChoices" aria-label="Isomerism topics">{isomerTopics.map(({id,name})=><a key={id} href={"#"+id} aria-current={isomerTopic===id?"page":undefined}>{name}</a>)}</nav></div>
     {mode==="structural-isomerism" && <StructuralIsomers key={tautomer} initial={tautomer??undefined} build={()=>openBuilder("structural-isomerism")}/>}</>}

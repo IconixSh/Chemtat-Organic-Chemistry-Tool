@@ -1,4 +1,5 @@
 import {elementColor} from "./element-colors";
+import {useState} from "react";
 
 const icons={
   plus:"M10 5v10M5 10h10M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
@@ -23,6 +24,27 @@ export function Glyph({name}){
 
 export function Tool({name,label,active,onClick,disabled}){
   return <button type="button" className="studioTool" title={label} aria-label={label} aria-pressed={active} onClick={onClick} disabled={disabled}><Glyph name={name}/></button>;
+}
+
+// Keep the toolbar outside the SVG so picking and dragging still use the
+// model's own coordinate system, including when the view is magnified.
+export function ModelBoard({children,onReset,zoom,setZoom}){
+  const [grid,showGrid]=useState(false);
+  const [labels,showLabels]=useState(true);
+  const [localZoom,magnify]=useState(1);
+  const value=zoom??localZoom;
+  const change=setZoom??magnify;
+  return <div className="modelBoard" data-grid={grid} data-labels={labels}>
+    <div className="studioRail" role="group" aria-label="Canvas tools">
+      <Tool name="plus" label="Zoom in" disabled={value>=3} onClick={()=>change(Math.min(3,value+.25))}/>
+      <Tool name="minus" label="Zoom out" disabled={value<=.5} onClick={()=>change(Math.max(.5,value-.25))}/>
+      <Tool name="fit" label="Reset 3D view" onClick={()=>{change(1);onReset();}}/>
+      <span/>
+      <Tool name="grid" label="Graph paper" active={grid} onClick={()=>showGrid(!grid)}/>
+      <Tool name="labels" label="Atom symbols" active={labels} onClick={()=>showLabels(!labels)}/>
+    </div>
+    <div className="modelPaper" style={{"--magnification":zoom==null?value:1}}>{children}</div>
+  </div>;
 }
 
 export function StudioRail({command,projection,layers,toggle}){

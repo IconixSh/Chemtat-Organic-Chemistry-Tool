@@ -1,5 +1,6 @@
 "use client";
 import {elementColor} from "./element-colors";
+import {ModelBoard} from "./studio";
 import {useRef, useState} from "react";
 import dynamic from "next/dynamic";
 import {aromaticCaption, aromaticSegments} from "./aromatic-bonds";
@@ -47,7 +48,7 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     const length=Math.hypot(u-x,v-y)||1;
     const offsets=order<=1.5?[0]:order===3?[-4,0,4]:[-2.4,2.4];
     const label="Inspect "+symbols[a]+(a+1)+" – "+symbols[b]+(b+1);
-    parts.push({z:(z+w)/2,node:<g key={"b"+a+"-"+b} data-bond={pickingBond?index:undefined} className={pickingBond?"pickBond":undefined}
+    parts.push({z:Math.min(z,w),node:<g key={"b"+a+"-"+b} data-bond={pickingBond?index:undefined} className={pickingBond?"pickBond":undefined}
       role={pickingBond?"button":undefined} aria-label={pickingBond?label:undefined} tabIndex={pickingBond?0:undefined}
       pointerEvents={pickingBond?"auto":"none"} onKeyDown={e=>{if(pickingBond && (e.key==="Enter" || e.key===" ")){e.preventDefault();openBond(index);}}}>
       {pickingBond && <><title>{label}</title><line x1={x} y1={y} x2={u} y2={v} stroke="var(--accent)" strokeOpacity=".25" strokeWidth={14} strokeLinecap="round"/></>}{offsets.map(o=>
@@ -86,7 +87,8 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     const id=e.target.closest("[data-site]")?.dataset.site;
     return id===undefined?null:Number(id);
   };
-  return <><svg viewBox="0 0 520 306" className="builderModel" aria-label={attach?"Rotatable 3D molecule. Drop a fragment on an atom.":"Rotatable 3D molecule"}
+  return <><ModelBoard zoom={zoom} setZoom={setZoom} onReset={()=>rotate([.35,-.32])}>
+  <svg viewBox="0 0 520 306" className="builderModel" aria-label={attach?"Rotatable 3D molecule. Drop a fragment on an atom.":"Rotatable 3D molecule"}
     onPointerDown={e=>{if(e.button!==0||busy)return;gesture.current={x:e.clientX,y:e.clientY,site:site(e),bond:e.target.closest("[data-bond]")?.dataset.bond,drag:false};e.currentTarget.setPointerCapture(e.pointerId)}}
     onPointerMove={e=>{const g=gesture.current;if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
       if(!g.drag&&Math.hypot(dx,dy)<3)return;g.drag=true;rotate(([a,b])=>[a+dx/85,b+dy/85]);g.x=e.clientX;g.y=e.clientY}}
@@ -97,8 +99,8 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     onDrop={e=>{e.preventDefault();highlight(null);const item=e.dataTransfer.getData("application/x-molecular-fragment");
       if(item&&attach&&!busy)attach(item,site(e)??anchor)}}>
     {parts.sort((a,b)=>a.z-b.z).map(part=>part.node)}{atomTargets}
-  </svg><p role="status">{pickingBond?"Select a highlighted bond to inspect its orbitals.":attach?<>Attachment site: <b>{symbols[anchor]} {anchor+1}</b>. Click another atom to move it.</>:"Drag the model to rotate it."}</p>{mol.geometry.aromaticStrokes?.length>0 && <small>{aromaticCaption}</small>}<div className="modelTools"><label><input type="checkbox" checked={hydrogens} onChange={e=>showHydrogens(e.target.checked)}/> Hydrogens</label>
-    <label>Zoom <input type="range" min=".5" max="3" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label>
+  </svg></ModelBoard><p role="status">{pickingBond?"Select a highlighted bond to inspect its orbitals.":attach?<>Attachment site: <b>{symbols[anchor]} {anchor+1}</b>. Click another atom to move it.</>:"Drag the model to rotate it."}</p>{mol.geometry.aromaticStrokes?.length>0 && <small>{aromaticCaption}</small>}<div className="modelTools"><label><input type="checkbox" checked={hydrogens} onChange={e=>showHydrogens(e.target.checked)}/> Hydrogens</label>
+    <label>Zoom <input type="range" min=".5" max="3" step=".05" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label>
     {bonds.length>0 && <button type="button" disabled={busy} aria-pressed={pickingBond} onClick={()=>setInspectionTarget(pickingBond?null:mol.geometry)}>{pickingBond?"Cancel bond inspection":"Inspect bond orbitals"}</button>}</div>
     {inspection?.geometry===mol.geometry && <BondInspector geometry={mol.geometry} initialBond={inspection.index} onClose={()=>inspect(null)}/>}</>;
 }

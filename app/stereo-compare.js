@@ -1,12 +1,41 @@
 "use client";
 import {MoleculeInput,MoleculeName} from "./molecule-name";
-import {useState} from "react";
+import {useEffect,useState} from "react";
 
 import PairView from "./isomer-pair";
 import ResultHeader from "./result-header";
 
+const examples=[
+  ["Enantiomers","butan-2-ol","C[C@H](O)CC","C[C@@H](O)CC"],
+  ["Diastereomers","2,3-dichlorobutane","C[C@H](Cl)[C@H](Cl)C","C[C@H](Cl)[C@@H](Cl)C"],
+  ["Cis/trans","but-2-ene","C/C=C/C","C/C=C\\C"],
+  ["Conformers","anti/gauche butane","CCCC","CCCC","conformer"]
+];
+
+function Newman({angle}){
+  return <svg aria-hidden="true" viewBox="-50 -50 100 100">
+    <circle r="15" fill="none" stroke="currentColor" strokeWidth="1.6"/>
+    {[0,120,240,angle,angle+120,angle+240].map((degrees,i)=>
+      <g key={i} transform={"rotate("+degrees+")"}>
+        <path d={i<3?"M0 0V-27":"M0 -15V-27"} stroke="currentColor" strokeWidth="1.6"/>
+        <text textAnchor="middle" fontSize="11" fill={i%3?"currentColor":"#08796f"}
+          transform={"translate(0 -35) rotate("+(-degrees)+")"} y="4">{i%3?"H":"CH₃"}</text>
+      </g>)}
+  </svg>;
+}
+
 export default function StereoCompare({values,change,build}){
   const [result,setResult]=useState(null),[busy,setBusy]=useState(false);
+  const [drawings,draw]=useState({});
+  useEffect(()=>{
+    const controller=new AbortController();
+    const structures=examples.flatMap(([, ,a,b,mode])=>mode?[]:[a,b]);
+    fetch("/api/stereo",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({mode:"draw-isomers",structures})})
+      .then(r=>r.json()).then(data=>{if(data.images)draw(data.images);})
+      .catch(()=>{}); // The examples remain usable without thumbnails.
+    return ()=>controller.abort();
+  },[]);
   async function check(e,input=values){
     e.preventDefault();setBusy(true);setResult(null);
     try{
@@ -23,14 +52,12 @@ export default function StereoCompare({values,change,build}){
       placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/>)}
     </div>
     <button className="primary">{busy?"Comparing…":"Compare or find mirror image"}</button>
-    <h3>Examples</h3><div className="exampleChoices" aria-label="Examples">{[
-      ["Enantiomers · butan-2-ol","C[C@H](O)CC","C[C@@H](O)CC"],
-      ["Diastereomers · 2,3-dichlorobutane","C[C@H](Cl)[C@H](Cl)C","C[C@H](Cl)[C@@H](Cl)C"],
-      ["Cis/trans · but-2-ene","C/C=C/C","C/C=C\\C"],
-      ["Conformers · anti/gauche butane","CCCC","CCCC","conformer"]
-    ].map(([label,a,b,mode])=><button type="button" key={label} onClick={e=>{
+    <h3>Examples</h3><div className="exampleChoices" aria-label="Examples">
+    {examples.map(([label,name,a,b,mode])=><button type="button" key={label} onClick={e=>{
       change("a",a,true);change("b",b,true);check(e,{a,b,mode});
-    }}>{label}</button>)}</div>
+    }}><strong>{label}</strong><span className="stereoSketches">
+      {mode?<><Newman angle={180}/><Newman angle={60}/></>:[a,b].map(s=>drawings[s] && <img key={s} alt="" src={drawings[s]}/>)}
+    </span>{name}</button>)}</div>
     </fieldset></form>}
     {result?.error && <p role="alert">{result.error}</p>}
     {result?.reason && <>
