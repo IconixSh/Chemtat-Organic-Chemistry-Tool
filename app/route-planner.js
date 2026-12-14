@@ -10,6 +10,7 @@ import Resonance from "./resonance";
 import ChemicalLibrary from "./chemical-library";
 import {elementColor} from "./element-colors";
 import RouteAtoms from "./route-atoms";
+import {ElementStrip,Glyph,StudioRail,Tool} from "./studio";
 import {ChemicalLink,chemicalText,sceneReferences} from "./chemical-references";
 
 async function post(path,body,signal){
@@ -21,6 +22,9 @@ async function post(path,body,signal){
 
 function BondAnimation({step,steps,MechanismViewer}){
   const sequence=!!steps;
+  const command=useRef(null);
+  const [layers,setLayers]=useState({labels:true,layers:true,panel:true,grid:false});
+  const toggle=name=>setLayers(v=>({...v,[name]:!v[name]}));
   const [projection,setProjection]=useState(false);
   const [t,seek]=useState(0),[playing,play]=useState(false);
   const [held,hold]=useState(false);
@@ -56,6 +60,7 @@ function BondAnimation({step,steps,MechanismViewer}){
   }
   useEffect(()=>{
     if(!playing)return;
+    if(panel.current?.closest("[hidden]")){play(false);return;}
     if(t>=duration){play(false);return;}
     const timer=setTimeout(()=>{
       const boundary=(Math.floor(t/100)+1)*100;
@@ -92,7 +97,7 @@ function BondAnimation({step,steps,MechanismViewer}){
   const selected=selection?.model===model?selection:null;
   function highlight(target){
     play(false);
-    if(selected?.atoms===target.atoms && selected.term===target.term){setSelection(null);return;}
+    if((target.element && selected?.element===target.element) || (selected?.atoms===target.atoms && selected.term===target.term)){setSelection(null);return;}
     if(!target.atoms.length && stage){
       // A condition can belong to a later workup within the same reaction.
       for(const [i,other] of step.stages.entries()){
@@ -117,6 +122,7 @@ function BondAnimation({step,steps,MechanismViewer}){
     const at=product?step.stages.findLastIndex(s=>s.number===index+1):step.stages.findIndex(s=>s.number===index+1);
     jump(at,product);
     setReason(part==="arrow"?selected:null);
+    if(part==="arrow")setLayers(v=>({...v,panel:true}));
   };
   const showPhases=count>1 && (enlarged || !sequence || reaction.stages?.length>1);
   const notes=<>
@@ -144,20 +150,22 @@ function BondAnimation({step,steps,MechanismViewer}){
   </>;
   if(mechanism)return <><button onClick={()=>showMechanism(false)}>Back to sequence</button>
     <MechanismStep step={reaction} MechanismViewer={MechanismViewer}/></>;
-  return <div className={"routeAnimation"+(enlarged?" enlarged":"")} ref={panel}>
+  return <div className={"routeAnimation"+(enlarged?" enlarged":"")+(sequence?" studioSequence":"")} ref={panel}>
     {sequence && !enlarged && <RouteLine steps={steps} current={stage.number-1} onSelect={selectStep} reasonId={reasonId}/>}
     <div className="routeAnimTools">
-    {sequence && !enlarged && <small className="routeHint">Select an arrow to explore a step or a molecule to pause there.</small>}
+    {sequence && <><b className="stageCounter">Step {stage.number} / {steps.length}</b>
+      <ElementStrip model={model} selected={selected} highlight={highlight}/></>}
     {showPhases && <div className="routeStageTabs" aria-label="Reaction stages">{step.stages.map((s,i)=>
       (enlarged || s.number===stage.number) &&
       <button key={i} title={s.label} aria-label={s.label} aria-pressed={stageNumber===i}
         onClick={()=>jump(i)}>{s.shortLabel??s.label}</button>)}</div>}
     {sequence && !enlarged && reaction.mechanism && <button onClick={()=>{play(false);showMechanism(true);}}>Explore {reaction.mechanism} mechanism</button>}
-    <button onClick={()=>setProjection(!projection)}>{projection?"Show 3D atoms":"Show projected bonds"}</button>
+    <button className="projectionToggle" onClick={()=>setProjection(!projection)}><Glyph name={projection?"cube":"ring"}/>{projection?"3D atoms":"Projected bonds"}</button>
     </div>
-    <div className="reactionStage">
+    <div className="reactionStage" data-grid={layers.grid} data-labels={layers.labels} data-panel={layers.panel}>
+    {sequence && <StudioRail {...{command,projection,layers,toggle}}/>}
     <FullscreenButton expanded={enlarged} onClick={toggleFullscreen}/>
-    {!projection && <RouteAtoms model={model} fraction={f} selection={selected} onSelect={highlight}>{notes}</RouteAtoms>}
+    {!projection && <RouteAtoms command={command} halosVisible={layers.layers} model={model} fraction={f} selection={selected} onSelect={highlight}>{notes}</RouteAtoms>}
     {projection && <div className="stageNotes">{notes}
       <label>Orbit <input type="range" min="-3.14" max="3.14" step=".02" value={yaw} onChange={e=>turn(+e.target.value)}/></label>
       <label>Tilt <input type="range" min="-1.57" max="1.57" step=".02" value={pitch} onChange={e=>tilt(+e.target.value)}/></label>
@@ -179,7 +187,16 @@ function BondAnimation({step,steps,MechanismViewer}){
         <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{symbols[i]}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
-    <div className="timeline"><button onClick={()=>{if(t>=duration)seek(0);hold(false);play(!playing);}}>{playing?"Pause":held?"Continue to next stage":sequence?"Play sequence":"Play bond changes"}</button>
+    <div className="timeline">
+      {sequence && count>1 && <div className="stageTrack" role="group" aria-label="Timeline chapters">
+        {step.stages.map((s,i)=><button type="button" key={i} title={s.label} aria-label={"Jump to "+s.label}
+          aria-current={stageNumber===i?"step":undefined} onClick={()=>jump(i)}>
+          <span>{s.shortLabel}</span> {s.reagent}
+        </button>)}
+      </div>}
+      {sequence && <Tool name="prev" label="Previous stage" disabled={!stageNumber && !t} onClick={()=>jump(Math.max(0,stageNumber-1))}/>}
+      <button className="playSequence" onClick={()=>{if(t>=duration)seek(0);hold(false);play(!playing);}}><Glyph name={playing?"pause":"play"}/>{playing?"Pause":held?"Continue to next stage":sequence?"Play sequence":"Play bond changes"}</button>
+      {sequence && <Tool name="next" label="Next stage" disabled={t>=duration} onClick={()=>stageNumber+1<count?jump(stageNumber+1):jump(stageNumber,true)}/>}
       <input type="range" aria-label={sequence?"Reaction sequence timeline":"Step animation timeline"} min="0" max={duration} step="any" value={t} onChange={e=>{play(false);hold(false);seek(+e.target.value);}}/><output>{Math.round(t*100/duration)}%</output></div>
     </div>
   </div>;
@@ -228,7 +245,11 @@ function RouteLine({steps,current,onSelect,reasonId}){
     const selected=row.querySelector('[aria-current="step"]');
     if(!selected)return;
     // Follow the timeline without scrolling the page or losing keyboard focus.
-    row.scrollLeft=selected.offsetLeft+(selected.offsetWidth-row.clientWidth)/2;
+    const center=()=>{row.scrollLeft=selected.offsetLeft+(selected.offsetWidth-row.clientWidth)/2;};
+    const observer=new ResizeObserver(center);
+    observer.observe(row);
+    center();
+    return ()=>observer.disconnect();
   },[current]);
   const Cell=onSelect?"button":"div";
   const structure=(index,src,formula,product=false)=>{
@@ -382,10 +403,31 @@ function ForwardReaction({MechanismViewer,built,build}){
   </div>;
 }
 
-const synthesisTabs=[["planner","Plan a synthesis"],["forward","Try a reaction"],["named","Search named reactions"]];
+const synthesisTabs=[["studio","Studio"],["planner","Plan a synthesis"],["forward","Try a reaction"],["named","Search named reactions"]];
+
+function StudioExample({MechanismViewer}){
+  const [result,setResult]=useState(null),[error,setError]=useState(""),[retry,again]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setError("");
+    post("/api/plan",{mode:"forward",reactant:"bromobenzene",groups:[
+      ["component:Mg","component:(C₂H₅)₂O"],["component:CH₃CHO"],["component:H₂O"]
+    ]},controller.signal).then(data=>{
+      if(!data.outcomes?.length)throw Error(data.message||"Example unavailable.");
+      setResult([...(data.stages??[]),data.outcomes[0]]);
+    }).catch(err=>{if(!controller.signal.aborted)setError(err.message);});
+    return ()=>controller.abort();
+  },[retry]);
+  return <div className="routePlanner">
+    <div className="exampleBar"><h2>Grignard synthesis</h2><span>Example</span>
+      <small>Select a molecule to pause there or an arrow to explore the reagent.</small></div>
+    {error?<p role="alert">{error} <button onClick={()=>again(v=>v+1)}>Retry</button></p>:
+      result?<SequenceAnimation steps={result} MechanismViewer={MechanismViewer}/>:<p role="status">Building the 3D sequence…</p>}
+  </div>;
+}
 
 export default function RoutePlanner({MechanismViewer,built,build}){
-  const [tab,setTab]=useState("planner");
+  const [tab,setTab]=useState(built?"planner":"studio");
   const [topic,chooseTopic]=useState(""),[filter,filterTopics]=useState("");
   const matches=namedReactions.filter(r=>r.name.toLowerCase().includes(filter.trim().toLowerCase()))
     .sort((a,b)=>a.name.localeCompare(b.name));
@@ -419,10 +461,14 @@ export default function RoutePlanner({MechanismViewer,built,build}){
         onKeyDown={e=>{
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();
-          const next=e.key==="Home"?"planner":e.key==="End"?"named":synthesisTabs[(i+(e.key==="ArrowLeft"?2:1))%3][0];
+          const n=synthesisTabs.length;
+          const next=e.key==="Home"?synthesisTabs[0][0]:e.key==="End"?synthesisTabs[n-1][0]:synthesisTabs[(i+(e.key==="ArrowLeft"?-1:1)+n)%n][0];
           setTab(next);document.getElementById(next+"-tab").focus();
         }}>{label}</button>)}
   </div></div>
+  <div role="tabpanel" aria-labelledby="studio-tab" id="studio-panel" hidden={tab!=="studio"}>
+    <StudioExample MechanismViewer={MechanismViewer}/>
+  </div>
   <div role="tabpanel" aria-labelledby="forward-tab" id="forward-panel" hidden={tab!=="forward"}><ForwardReaction MechanismViewer={MechanismViewer} built={built} build={build}/></div>
   <div role="tabpanel" aria-labelledby="named-tab" id="named-panel" hidden={tab!=="named"}>
     {!selected?<><label>Search by reaction name<input type="search" value={filter} onChange={e=>filterTopics(e.target.value)}

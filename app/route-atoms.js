@@ -5,9 +5,38 @@ import {MoleculeName} from "./molecule-name";
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
+// Pick a single view for both endpoints. Avoid hiding the reaction site behind
+// another molecule while keeping the camera still during the animation.
+function initialView(model){
+  const points=[model.start,model.end].map(frame=>frame.map((p,i)=>p && new THREE.Vector3(...p)));
+  const axes=[new THREE.Vector3(.3,.18,1).normalize()];
+  for(let j=0;j<16;j++){
+    const y=(j+.5)/8-1,r=Math.sqrt(1-y*y);
+    axes.push(new THREE.Vector3(r*Math.cos(j*2.4),y,r*Math.sin(j*2.4)));
+  }
+  let best=axes[0],minimum=Infinity;
+  for(const axis of axes){
+    const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),axis).normalize();
+    const up=new THREE.Vector3().crossVectors(axis,right);
+    let score=0;
+    for(const frame of points){
+      const projected=frame.map(p=>p && [p.dot(right),p.dot(up)]).filter(Boolean);
+      for(let i=0;i<projected.length;i++){
+        const [x,y]=projected[i];
+        for(let j=0;j<i;j++){
+          const dx=x-projected[j][0],dy=y-projected[j][1];
+          score+=Math.max(0,1-dx*dx-dy*dy)**2;
+        }
+      }
+    }
+    if(score<minimum){minimum=score;best=axis;}
+  }
+  return best;
+}
 
-export default function RouteAtoms({model,fraction,children,selection,onSelect}){
+export default function RouteAtoms({model,fraction,children,selection,onSelect,command,halosVisible=true}){
   const host=useRef(null),update=useRef(null);
+  const setHalos=useRef(null);
   const savedView=useRef(null),highlight=useRef(null);
   const [failed,fail]=useState(false);
   const [picked,pick]=useState(null),[hovered,hover]=useState(null);
@@ -32,17 +61,18 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect})
     pick(null);hover(null);
     const container=host.current;
     let renderer;
-    try{renderer=new THREE.WebGLRenderer({antialias:true});}
+    try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
     catch{fail(true);return;}
     fail(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-    renderer.setClearColor(getComputedStyle(container).getPropertyValue("--model-bg").trim());
+    renderer.setClearColor(0xffffff,0);
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,renderer.domElement);
     const endpoints=[...model.start,...model.end].filter(Boolean).map(p=>new THREE.Vector3(...p));
     const center=new THREE.Box3().setFromPoints(endpoints).getCenter(new THREE.Vector3());
-    const view=savedView.current??new THREE.Vector3(.3,.18,1).normalize();
+    const defaultView=initialView(model);
+    const view=savedView.current??defaultView;
     let fitDistance=1;
     controls.target.copy(center);
     camera.position.copy(center).add(view);
@@ -192,9 +222,27 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect})
       camera.position.copy(controls.target).addScaledVector(relativeView,fitDistance);
       controls.update();draw();
     }
+    setHalos.current=visible=>{
+      for(const [,shell] of [...halos,...sites])shell.visible=visible;
+      draw();
+    };
+    if(command)command.current=factor=>{
+      if(factor){
+        const delta=camera.position.clone().sub(controls.target);
+        delta.setLength(THREE.MathUtils.clamp(delta.length()*factor,.5,fitDistance*6));
+        camera.position.copy(controls.target).add(delta);
+      }else{
+        controls.target.copy(center);
+        camera.position.copy(center).addScaledVector(defaultView,fitDistance);
+        controls.update();resize();
+      }
+      controls.update();draw();
+    };
     const observer=new ResizeObserver(resize);observer.observe(container);resize();
     controls.addEventListener("change",draw);
     return ()=>{
+      if(command)command.current=null;
+      setHalos.current=null;
       savedView.current=camera.position.clone().sub(controls.target).divideScalar(fitDistance);
       for(const tag of tags)tag.remove();
       for(const {line} of contacts)line.geometry.dispose();
@@ -205,7 +253,8 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect})
       highlight.current=null;update.current=null;observer.disconnect();controls.dispose();ball.dispose();stick.dispose();siteMaterial.dispose();
       scene.traverse(o=>o.material?.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     };
-  },[model]);
+  },[model,command]);
+  useEffect(()=>setHalos.current?.(halosVisible),[model,halosVisible]);
   useEffect(()=>update.current?.(fraction),[model,fraction]);
   useEffect(()=>highlight.current?.(selection?.atoms),[model,selection]);
   const inspected=hovered??picked;

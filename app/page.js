@@ -9,6 +9,7 @@ import Builder from "./builder";
 import RoutePlanner from "./route-planner";
 import BenzeneHome,{workspaces} from "./benzene-home";
 import "./workspaces.css";
+import "./studio.css";
 import ChemicalLibrary from "./chemical-library";
 import StructuralIsomers from "./structural-isomers";
 import StereoCompare from "./stereo-compare";
@@ -353,7 +354,8 @@ export default function Page(){
   const bromoethane=["ccbr","bromoethane"].includes(form.substrate.trim().toLowerCase());
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
   const conditionLabels={nucleophile:donorLabel,strength:donorLabel+" strength",solvent:"Solvent",temperature:"Temperature"};
-  return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className="workspace"><header className="masthead"><strong><a className="workspaceHome" href="#home">← Workspace index</a></strong>
+  const studio=mode==="organic-synthesis";
+  return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className={studio?"workspace studio":"workspace"}><header className="masthead"><strong><a className="workspaceHome" href="#home">{studio?<><b>Ct</b> Chemtat</>:"← Workspace index"}</a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}>{w.name}</button>)}</nav></header>
   {mode!=="organic-synthesis" && !isomerism && <h1>{destinations.find(w=>w.id===mode)?.name}</h1>}
   {mode==="molecule-search" && <ChemicalLibrary standalone {...libraryQuery} build={()=>openBuilder("molecule-search")}/>}
