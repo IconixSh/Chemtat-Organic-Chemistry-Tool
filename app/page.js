@@ -1,4 +1,5 @@
 "use client";
+import FullscreenButton from "./fullscreen-button";
 import {elementColor} from "./element-colors";
 import {MoleculeInput,MoleculeName,resolveName} from "./molecule-name";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -72,29 +73,29 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
     <g>{bonds.map((b,i)=>line(b,i,"#74848a",3))}</g>
     {aromaticSegments(coords,aromaticStrokes).map((edge,i)=>{
       const [a,b]=edge.map(project);
-      return <line key={"aromatic"+i} className="aromaticBond pickBond" data-bond={pairKey(...aromaticStrokes[i])} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#b1c6dc" strokeWidth="2.4"/>;
+      return <line key={"aromatic"+i} className="aromaticBond pickBond" data-bond={pairKey(...aromaticStrokes[i])} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#527179" strokeWidth="2.4"/>;
     })}
     <g>{partial.map((b,i)=>line(b,i,"#a66d2f",1+3*b[2],"5 3"))}</g>
     {(frame[6]||[]).map(([a,b,order])=>{
       const [x,y]=points[a], [u,v]=points[b], len=Math.hypot(u-x,v-y)||1;
       const dx=(y-v)*5/len, dy=(u-x)*5/len;
       return <line key={a+"-"+b} className="pickBond" data-bond={pairKey(a,b)} x1={x+dx} y1={y+dy} x2={u+dx} y2={v+dy}
-        stroke="#b1c6dc" strokeWidth={2.4} opacity={order} strokeDasharray={order<.999?"4 3":undefined}/>;
+        stroke="#527179" strokeWidth={2.4} opacity={order} strokeDasharray={order<.999?"4 3":undefined}/>;
     })}
     {contacts && <g>{near.map((b,i)=>line(b,i,"#cd3838",2,"3 3"))}</g>}
-    <defs>{["good","poor"].map((kind,i)=><marker key={kind} id={marker+kind} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill={i?"#ff737d":"#38d9a9"}/></marker>)}</defs>
+    <defs>{["good","poor"].map((kind,i)=><marker key={kind} id={marker+kind} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill={i?"#ab312e":"#08796b"}/></marker>)}</defs>
     {point?.arrows?.map(([from,to],i)=>{
       const a=project(from), b=project(to);
-      return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#38d9a9" strokeWidth="2" markerEnd={`url(#${marker}good)`}/>;
+      return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#08796b" strokeWidth="2" markerEnd={`url(#${marker}good)`}/>;
     })}
     {[...bonds,...partial].map(([a,b])=><line key={pairKey(a,b)} data-bond={pairKey(a,b)} className="pickBond"
       x1={points[a][0]} y1={points[a][1]} x2={points[b][0]} y2={points[b][1]} stroke="transparent" strokeWidth="10"/>)}
     {order.map(i=><g key={i} data-atom={i} style={{cursor:"pointer"}}><circle cx={points[i][0]} cy={points[i][1]} r={atoms[i]==="H"?4:10} fill={elementColor(atoms[i])}/>{atoms[i]!=="H"&&<text x={points[i][0]} y={points[i][1]+4} textAnchor="middle" fontSize="11" fill="white">{atoms[i]}</text>}</g>)}
     {[[sites?.["leaving group"],"Leaving group"],[sites?.nucleophile,"Nucleophile"]].filter(([i])=>i!=null).map(([i,label])=>
-      <g key={label} pointerEvents="none"><circle cx={points[i][0]} cy={points[i][1]} r="12" fill="none" stroke={label==="Leaving group"?"#fb9b54":"#38d9a9"} strokeWidth="2"/>
+      <g key={label} pointerEvents="none"><circle cx={points[i][0]} cy={points[i][1]} r="12" fill="none" stroke={label==="Leaving group"?"#a25829":"#08796b"} strokeWidth="2"/>
         <text x={points[i][0]} y={points[i][1]+24} textAnchor="middle" className="transferLabel">{label}</text></g>)}
     {sites?.base!==undefined && [[sites.target,"β-H"],[sites.base,"Base"]].map(([i,label])=><g key={label} pointerEvents="none">
-      <circle cx={points[i][0]} cy={points[i][1]} r={label==="β-H"?6:12} fill="none" stroke="#fbbf24" strokeWidth="2"/>
+      <circle cx={points[i][0]} cy={points[i][1]} r={label==="β-H"?6:12} fill="none" stroke="#ab5300" strokeWidth="2"/>
       <text x={points[i][0]+7} y={points[i][1]-8} className="transferLabel">{label}</text></g>)}
     {point && <text x={points[point.center][0]+10} y={points[point.center][1]-10} fontWeight="bold">{point.label}</text>}
     {point?.approaches?.map((path,i)=>{
@@ -103,13 +104,13 @@ function Model({frame,radii,clouds,contacts,onPick,onBond,onTrial,trial,point,ar
       return <g key={path.label} data-approach={i} role="button" tabIndex={0} aria-label={"Try approach: "+path.label}
         onClick={()=>onTrial(i)} onKeyDown={e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();onTrial(i);}}}>
         <title>{path.label}</title><line {...line} stroke="transparent" strokeWidth="14"/>
-        <line {...line} stroke="#ff737d" strokeWidth="2.6" strokeDasharray="5 2" markerEnd={`url(#${marker}poor)`}/>
+        <line {...line} stroke="#ab312e" strokeWidth="2.6" strokeDasharray="5 2" markerEnd={`url(#${marker}poor)`}/>
       </g>;
     })}
     {approach && <g pointerEvents="none">
       {approach.blocker!=null && <circle ref={clash} cx={points[approach.blocker][0]} cy={points[approach.blocker][1]}
-        r={scale*.95} fill="#d85d58" fillOpacity=".3" stroke="#ff737d" opacity="0"/>}
-      <g ref={ghost}><circle r="10" fill="#fff5f0" stroke="#ff737d" strokeWidth="2"/><text textAnchor="middle" y="4" fontSize="10">Nu</text></g>
+        r={scale*.95} fill="#d85d58" fillOpacity=".3" stroke="#ab312e" opacity="0"/>}
+      <g ref={ghost}><circle r="10" fill="#fff5f0" stroke="#ab312e" strokeWidth="2"/><text textAnchor="middle" y="4" fontSize="10">Nu</text></g>
     </g>}
   </svg>;
 }
@@ -254,14 +255,16 @@ function Results({result,embedded=true}){
   return <>{row ? <div className="mechanismView" ref={viewer} role="region" aria-label="Molecular view" tabIndex={-1}>
     <div className="mechanismHeader">
       <h2>Molecular view</h2>
-      {view==="3D" && frame && <button onClick={()=>openCamera()}>Explore fullscreen</button>}
       <div className="viewSwitch">{["2D","3D"].map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>{setView(v);play(false)}}>{v}</button>)}</div>
     </div>
     <label className="pathwayPicker">Predicted pathway<select value={index} onChange={e=>selectPathway(Number(e.target.value))}>
       {result.rows.map((r,i)=><option key={i} value={i}>{r.path} → <MoleculeName structure={r.smiles}/>{r.productRank?" · "+r.productRank:""}</option>)}
     </select></label>
     {row.hasBenzene && (view==="2D" || !frame) && <Resonance/>}
-    {view==="2D"?structures:frame?<><Model point={point} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} frame={frame} radii={row.radii} clouds={clouds} contacts={contacts} aromaticStrokes={row.aromaticStrokes} sites={row.cameraAtoms}/>
+    {view==="2D"?structures:frame?<><div className="mechanismCanvas">
+      <Model point={point} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} frame={frame} radii={row.radii} clouds={clouds} contacts={contacts} aromaticStrokes={row.aromaticStrokes} sites={row.cameraAtoms}/>
+      <FullscreenButton onClick={()=>openCamera()}/>
+    </div>
     {controls}
     <dialog ref={dialog} className="cinema" onCancel={closeCamera} aria-label="Fullscreen mechanism viewer">
       {immersive && <div className="cinemaLayout">

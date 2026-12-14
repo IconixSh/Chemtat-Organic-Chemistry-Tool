@@ -31,7 +31,7 @@
 .stereoResult { grid-template-columns:minmax(250px,1fr) minmax(0,2fr); overflow-wrap:anywhere; }
 .stereoResult figure { margin:0; }
 .stereoResult p { margin:10px 0; }
-.stereoResult>figure>svg { display:block; height:clamp(170px,41dvh,360px); margin:6px 0; background:var(--scene); }
+.stereoResult>figure>svg { display:block; height:clamp(170px,41dvh,360px); margin:6px 0; background:var(--model-bg); }
 .stereoResult label { display:inline-flex; gap:6px; align-items:center; margin:6px 10px 6px 0; text-transform:none; }
 .stereoResult details { margin:10px 0; }
 .routeStructures.tautomerResults { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
@@ -46,7 +46,7 @@
 .plannerFields label,.plannerFields p { margin:7px 0; }
 .plannerFields button.primary { margin-top:6px; }
 .stepActions p { margin:0 auto 0 0; font-size:15px; }
-.reagentGroups,.nameResults,.schemeOverview,.moleculeSearch .chemicalResults {
+.reagentGroups,.nameResults,.moleculeSearch .chemicalResults {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr)); gap:10px; align-items:start;
 }
 .nameResults button,.moleculeSearch .chemicalResults button { text-align:left; overflow-wrap:anywhere; }
@@ -56,19 +56,44 @@
 .conditionPicker ol button,.reagentGroup>button { padding:5px 8px; margin:4px 4px 0 0; font-size:13px; }
 .conditionPicker ul { max-height:30dvh; overflow:auto; margin:4px 0; }
 .outcomePicker { margin:0; max-width:min(300px,100%); }
-.schemeOverview { clear:both; grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)); }
-.schemeOverview h3 { font:20px Georgia,serif; margin:8px 0; }
-.schemeOverview .formulaScheme { margin:6px 0; }
-.schemeOverview .formulaScheme img { max-height:106px; }
-.synthesisSequence .overviewToggle { float:right; margin:0 0 6px 8px; }
-.synthesisSequence .routeAnimTools { justify-content:flex-end; gap:6px; }
-.synthesisSequence .routeAnimTools button,.synthesisSequence .overviewToggle { font-size:14px; padding:7px 10px; }
+.routeLine {
+  display:flex; align-items:center; position:relative; overflow-x:auto; gap:4px;
+  padding:6px; background:white; border-radius:8px; box-shadow:0 0 0 1px var(--line);
+  scrollbar-width:thin; scrollbar-color:var(--rule) transparent;
+}
+.routeLine :is(.lineCompound,.lineArrow) {
+  min-width:0; flex:1 0 90px; text-align:center; padding:5px;
+  color:var(--ink); background:transparent; border:1px solid transparent; border-radius:6px;
+  overflow-wrap:anywhere; font:600 14px/1.25 system-ui;
+}
+.lineCompound img {
+  display:block; width:100%; height:clamp(65px,10dvh,118px); object-fit:contain;
+  mix-blend-mode:multiply; margin-bottom:3px;
+}
+.routeLine .lineArrow {
+  flex-basis:116px; align-self:stretch; display:grid;
+  grid-template-rows:1fr 16px 1fr; align-items:center; padding-inline:9px;
+}
+.lineArrow>span { align-self:end; }
+.lineArrow small { display:block; font:400 12px/1.22 system-ui; margin:0; color:var(--mute); }
+.lineArrow>small { align-self:start; }
+.lineArrow i { position:relative; height:2px; margin-inline:6px; background:currentColor; }
+.lineArrow i:after {
+  content:""; position:absolute; width:8px; height:8px; right:0; top:50%;
+  border:solid currentColor; border-width:2px 2px 0 0; transform:translateY(-50%) rotate(45deg);
+}
+.routeLine button:hover { background:var(--paper); border-color:var(--line); }
+.routeLine button[aria-current=step] { color:var(--accent); background:#eaf9f7; border-color:var(--accent); }
+.lineDivider { align-self:stretch; border-left:1px solid var(--line); }
+.synthesisSequence .routeAnimTools { justify-content:flex-end; gap:6px; margin:8px 0; }
+.synthesisSequence .routeAnimTools button { font-size:14px; padding:6px 10px; }
+.routeAnimTools .routeHint { margin:0 auto 0 0; color:var(--mute); }
 .routeAnimTools .routeStageTabs { gap:6px; margin-right:auto; }
 .reactionStage {
   clear:both; display:grid; align-items:start; column-gap:clamp(16px,3vw,44px);
   grid-template-columns:minmax(270px,1fr) minmax(0,1.85fr);
-  grid-template-areas:"notes scheme" "notes model" "notes timeline" "notes .";
-  grid-template-rows:max-content max-content max-content 1fr;
+  grid-template-areas:"notes model" "notes timeline" "notes .";
+  grid-template-rows:max-content max-content 1fr;
 }
 .stageNotes { grid-area:notes; min-width:0; font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
 .stageNotes h3 { font:22px/1.14 Georgia,serif; margin:6px 0; }
@@ -78,18 +103,24 @@
 .stageNotes .routeSceneKey { gap:5px; }
 .stageNotes button { padding:5px 8px; font-size:13px; overflow-wrap:anywhere; }
 .stageNotes img { max-width:100%; }
-.reactionStage .formulaScheme { grid-area:scheme; margin:4px 0; }
-:is(.reactionStage,.schemeOverview) .formulaScheme>div { display:flex; align-items:center; }
-:is(.reactionStage,.schemeOverview) .formulaScheme>div>figure { flex:1; min-width:0; position:relative; }
-:is(.reactionStage,.schemeOverview) .formulaScheme figure+figure:before { position:absolute; left:0; top:34%; }
-.reactionStage .formulaScheme img { height:clamp(70px,12dvh,125px); }
-.reactionStage .schemeArrow { gap:0; background:transparent; }
-.reactionStage .schemeArrow small { margin:0; }
-.reactionStage .schemeArrow small:last-child { color:var(--accent); text-decoration:underline; }
 .reactionStage>:is(.routeAtomScene,svg) {
-  grid-area:model; min-width:0; max-height:none; height:clamp(200px,100dvh - 420px,580px);
+  grid-area:model; min-width:0; max-height:none; height:clamp(200px,100dvh - 426px,640px);
 }
-.routeAnimation:fullscreen .reactionStage>:is(.routeAtomScene,svg) { height:calc(100dvh - 150px); }
+.viewerFullscreen {
+  grid-area:model; justify-self:end; align-self:start; z-index:1; margin:9px;
+  display:grid; place-items:center; padding:0; width:40px; height:40px;
+  border-radius:7px; border-color:var(--line); box-shadow:0 2px 6px rgb(15 23 42 / .12);
+}
+.viewerFullscreen:hover { color:var(--accent); border-color:currentColor; }
+.mechanismCanvas { position:relative; }
+.mechanismCanvas .viewerFullscreen { position:absolute; top:0; right:0; }
+.routeAnimation.enlarged {
+  position:fixed; z-index:100; inset:0; margin:0; background:var(--paper); padding:12px; overflow:auto;
+}
+body:has(.routeAnimation.enlarged) { overflow:hidden; }
+.routeAnimation.enlarged .reactionStage>:is(.routeAtomScene,svg) { height:calc(100dvh - 140px); }
+.routeAnimation.enlarged .routeStageTabs { flex-wrap:nowrap; overflow:auto; padding:4px; max-width:100%; }
+.routeStageTabs button { white-space:nowrap; }
 .reactionStage>.timeline { grid-area:timeline; padding:6px; background:var(--wash); }
 .reactionStage>.timeline button { color:var(--on-accent); background:var(--accent); }
 .reactionStage>.timeline output { min-width:4ch; font-variant-numeric:tabular-nums; }
@@ -112,31 +143,29 @@
 .builder .builderLibrary { margin-top:10px; min-width:0; }
 .moleculeSearch .chemicalPreview { border:none; padding:0; grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); overflow-wrap:anywhere; }
 .builder .drawingArea,.predictorGrid .space,.routeMechanism .space {
-  background-color:var(--scene);
-  background-image:radial-gradient(#34445d .8px,transparent .9px);
+  background:var(--model-bg);
 }
 .builder .drawingArea,.moleculeSearch .chemicalPreview>div:has(.builderModel),.stereoResult>figure {
   border:0; border-radius:8px;
 }
 .moleculeSearch .chemicalPreview>div:has(.builderModel),.stereoResult>figure {
-  padding:10px 12px; background:var(--scene-panel);
+  padding:10px 12px; background:var(--model-bg);
 }
-.moleculeSearch .builderModel,.routeAtomScene { background:var(--scene); }
+.moleculeSearch .builderModel,.routeAtomScene { background:var(--model-bg); }
+.routeElementLabel.hydrogen { color:var(--ink); text-shadow:0 0 2px white,0 1px 2px white; }
 .drawingArea>p,.drawingArea>small,.drawingArea>.resonance { margin-inline:10px; }
-.drawingArea .modelTools { padding:4px; background:var(--scene-panel); border:0; }
+.drawingArea .modelTools { padding:4px; background:var(--wash); border:0; }
 .reactionStage>.timeline { border-radius:0 0 8px 8px; }
 .reactionStage>:is(svg,.routeAtomScene) { border-radius:8px 8px 0 0; }
-.space [data-atom] circle { stroke:#b1c6dc; stroke-width:.7; }
-.space .transferLabel,.reactionStage>svg .transferLabel { fill:#ffcf8a; stroke:var(--scene); }
-.builderModel .pickBond:hover line:not(:first-of-type),.builderModel .pickBond:focus-visible line:not(:first-of-type) { stroke:white; }
-.cinema .transferBadge { border-color:#fbbf24; color:#ffcf8a; }
-.cinema .lookStick { background:var(--scene-panel); border-color:var(--cyan); }
+.space [data-atom] circle { stroke:#687e95; stroke-width:.7; }
+.space .transferLabel,.reactionStage>svg .transferLabel { fill:#934807; stroke:var(--model-bg); }
+.builderModel .pickBond:is(:hover,:focus-visible) line:not(:first-of-type) { stroke:var(--ink); }
+.cinema .transferBadge { border-color:#944706; color:#944706; }
+.cinema .lookStick { background:var(--wash); border-color:var(--accent); }
 .reactionAnalysis,.stageNotes,.stereoResult>div,.tautomerResults,
 #named-panel:has(.resultHeader),.moleculeSearch .chemicalPreview>div:last-child {
   padding:10px 14px; border-inline-start:3px solid var(--highlight);
 }
-.schemeOverview { padding:8px 12px; }
-.schemeOverview h3 { text-decoration:underline; text-decoration-color:var(--highlight); text-underline-offset:5px; }
 .reactionAnalysis .percentButton:is(:hover,[aria-expanded=true]) { box-shadow:inset 0 -3px var(--highlight); }
 .resonanceBody { border-top:3px solid var(--highlight); }
 .routeAnimation .resonanceFigures svg { background:transparent; }
@@ -158,9 +187,8 @@
 }
 @media(max-width:800px){
   .workspace :is(.pairedInputs,.plannerFields,.opticsLab,.builderLayout,.stereoResult,.moleculeSearch .chemicalPreview) { grid-template-columns:minmax(0,1fr); gap:12px; }
-  .reactionStage { grid-template-columns:minmax(0,1fr); grid-template-areas:"scheme" "model" "timeline" "notes"; }
+  .reactionStage { grid-template-columns:minmax(0,1fr); grid-template-areas:"model" "timeline" "notes"; }
   .reactionStage>:is(.routeAtomScene,svg) { height:clamp(200px,36dvh,340px); }
-  .synthesisSequence .overviewToggle { float:none; margin-left:0; }
   .synthesisSequence .routeAnimTools { justify-content:flex-start; }
   .workspaceTitle nav a,.workspaceTitle button { font-size:14px; padding:7px 9px; }
   .builderControls .sendMolecule { grid-template-columns:minmax(0,1fr); }

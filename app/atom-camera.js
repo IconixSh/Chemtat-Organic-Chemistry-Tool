@@ -38,7 +38,7 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
     renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene();
-    scene.background=new THREE.Color(getComputedStyle(container).getPropertyValue("--paper").trim());
+    scene.background=new THREE.Color(getComputedStyle(container).getPropertyValue("--model-bg").trim());
     const camera=new THREE.PerspectiveCamera(52,1,.025,1000);
     const controls=new OrbitControls(camera,renderer.domElement);
     const bounds=new THREE.Box3();
@@ -74,16 +74,16 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
       scene.add(line);
       return line;
     }
-    const lines=[segments(0xaebfd7,false),segments(0xfabb55,true),segments(0xff737d,true),segments(0xb1c6dc,false),segments(0xaebfd7,false)];
+    const lines=[segments(0x475961,false),segments(0xaa681a,true),segments(0xab312e,true),segments(0x527179,false),segments(0x475961,false)];
     // A centerline through the camera projects to a point. Hollow tubes
     // give incident bonds visible width while leaving the sightline open.
     const incident=new THREE.Group();
     const tube=new THREE.CylinderGeometry(.045,.045,1,10,1,true);
-    const solid=new THREE.MeshBasicMaterial({color:0xaebfd7,side:THREE.DoubleSide});
-    const forming=new THREE.MeshBasicMaterial({color:0xfabb55,side:THREE.DoubleSide});
+    const solid=new THREE.MeshBasicMaterial({color:0x475961,side:THREE.DoubleSide});
+    const forming=new THREE.MeshBasicMaterial({color:0xaa681a,side:THREE.DoubleSide});
     scene.add(incident);
     const markers=new Map();
-    const ghost=new THREE.Mesh(new THREE.SphereGeometry(.31,12,8),new THREE.MeshBasicMaterial({color:0xff737d,wireframe:true}));
+    const ghost=new THREE.Mesh(new THREE.SphereGeometry(.31,12,8),new THREE.MeshBasicMaterial({color:0xab312e,wireframe:true}));
     const clash=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xcf473d,transparent:true,opacity:.28,depthWrite:false}));
     ghost.visible=clash.visible=false;scene.add(ghost,clash);
     for(const point of row.teachingPoints??[]){
@@ -91,14 +91,14 @@ function Scene({row, t, eye, aim, zoom, clouds, contacts, onPick, onBond, onTria
       for(const [from,to] of point.arrows??[]){
         const direction=vector(to).sub(vector(from));
         const length=direction.length();
-        group.add(new THREE.ArrowHelper(direction.normalize(),vector(from),length,0x38d9a9,.32,.21));
+        group.add(new THREE.ArrowHelper(direction.normalize(),vector(from),length,0x08796b,.32,.21));
       }
       for(const [i,path] of (point.approaches??[]).entries()){
         const direction=vector(path.stop).sub(vector(path.start));
         const length=direction.length();
-        const arrow=new THREE.ArrowHelper(direction.normalize(),vector(path.start),length,0xff737d,.40,.30);
+        const arrow=new THREE.ArrowHelper(direction.normalize(),vector(path.start),length,0xab312e,.40,.30);
         arrow.line.material.dispose();
-        arrow.line.material=new THREE.LineDashedMaterial({color:0xff737d,dashSize:.12,gapSize:.08});
+        arrow.line.material=new THREE.LineDashedMaterial({color:0xab312e,dashSize:.12,gapSize:.08});
         arrow.line.computeLineDistances();
         arrow.line.userData.approach=arrow.cone.userData.approach=i;
         group.add(arrow);

@@ -1,6 +1,7 @@
 "use client";
 import {MoleculeInput,MoleculeName,MoleculeNames} from "./molecule-name";
-import {useEffect,useId,useRef,useState} from "react";
+import {Fragment,useEffect,useId,useRef,useState} from "react";
+import FullscreenButton from "./fullscreen-button";
 import ResultHeader from "./result-header";
 import ConditionPicker from "./condition-picker";
 import catalog from "./reaction-catalog";
@@ -17,22 +18,41 @@ async function post(path,body,signal){
   return result;
 }
 
-function BondAnimation({step,sequence=false,MechanismViewer,paused=false}){
+function BondAnimation({step,steps,MechanismViewer}){
+  const sequence=!!steps;
   const [projection,setProjection]=useState(false);
   const [t,seek]=useState(0),[playing,play]=useState(false);
   const [held,hold]=useState(false);
-  useEffect(()=>{if(paused)play(false);},[paused]);
   const [reason,setReason]=useState(null),[mechanism,showMechanism]=useState(false);
   const reasonId=useId();
   const panel=useRef(null);
   const [enlarged,enlarge]=useState(false);
+  const toggleFullscreen=async()=>{
+    if(enlarged){
+      if(document.fullscreenElement===panel.current)await document.exitFullscreen();
+      else enlarge(false);
+    }else{
+      try{await panel.current.requestFullscreen();}
+      catch{enlarge(true);} // Fill the viewport if the browser disallows native fullscreen.
+    }
+  };
   useEffect(()=>{
-    const sync=()=>enlarge(document.fullscreenElement===panel.current);
+    const sync=()=>enlarge(!!panel.current && document.fullscreenElement===panel.current);
+    const escape=e=>{if(e.key==="Escape" && !document.fullscreenElement)enlarge(false);};
     document.addEventListener("fullscreenchange",sync);
-    return ()=>document.removeEventListener("fullscreenchange",sync);
+    document.addEventListener("keydown",escape);
+    return ()=>{
+      document.removeEventListener("fullscreenchange",sync);
+      document.removeEventListener("keydown",escape);
+    };
   },[]);
   const count=step.stages?.length??1;
-  const duration=sequence || count>1?100*count:100;
+  const duration=100*count;
+  function jump(i,product=false){
+    play(false);
+    hold(product && i<count-1);
+    seek((product?i+1:i)*100);
+  }
   useEffect(()=>{
     if(!playing)return;
     if(t>=duration){play(false);return;}
@@ -44,10 +64,10 @@ function BondAnimation({step,sequence=false,MechanismViewer,paused=false}){
     },35);
     return ()=>clearTimeout(timer);
   },[t,playing,duration,sequence]);
-  const stageNumber=Math.min(count-1,Math.floor(t*count/duration))-(held?1:0);
+  const stageNumber=Math.min(count-1,Math.floor(t/100))-(held?1:0);
   const stage=step.stages?.[stageNumber];
   const model=stage?.model??step.animation;
-  const f=t*count/duration-stageNumber,{start,end,symbols,before,after}=model;
+  const f=t/100-stageNumber,{start,end,symbols,before,after}=model;
   const positions=start.map((a,i)=>{
     const b=end[i];return !a?(b??[0,0,0]):!b?a:a.map((v,k)=>v*(1-f)+b[k]*f);
   });
@@ -66,13 +86,25 @@ function BondAnimation({step,sequence=false,MechanismViewer,paused=false}){
     }
   }
   const reaction=stage?.reaction??step;
+  const selectStep=(index,part)=>{
+    const selected=steps[index];
+    const product=part==="product";
+    const at=product?step.stages.findLastIndex(s=>s.number===index+1):step.stages.findIndex(s=>s.number===index+1);
+    jump(at,product);
+    setReason(part==="arrow"?selected:null);
+  };
+  const showPhases=count>1 && (enlarged || !sequence || reaction.stages?.length>1);
   const notes=<>
     {sequence && <><h3>{stage.label}</h3>
       <p>{reaction.evidence??(reaction.publication?"Reported":"Predicted")} · <MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></p>
-      <div id={reasonId} hidden={reason!==reaction}><strong>{reaction.preference??"Why this reagent?"}</strong>
-        <p>{reaction.rationale} {reaction.selectionReason} {reaction.reference && <a href={reaction.reference}>Reaction background</a>}</p></div></>}
+      </>}
     <strong>{stage?.reagent??step.reagent}</strong>
     <p>{stage?.action??model.action??step.rationale}</p>
+    {sequence && <details id={reasonId} open={reason===reaction}>
+      <summary onClick={e=>{e.preventDefault();setReason(reason===reaction?null:reaction);}}>Why this reagent?</summary>
+      {reaction.preference && <strong>{reaction.preference}</strong>}
+      <p>{reaction.rationale} {reaction.selectionReason} {reaction.reference && <a href={reaction.reference}>Reaction background</a>}</p>
+    </details>}
     {sequence && <StepDetails key={stage.number} step={reaction}/>}
     <details><summary>Bond changes, conditions and evidence</summary>
       {!!model.bondChanges?.length && <p>{model.bondChanges.join(" · ")}. Select an atom to see its number.</p>}
@@ -85,18 +117,19 @@ function BondAnimation({step,sequence=false,MechanismViewer,paused=false}){
   </>;
   if(mechanism)return <><button onClick={()=>showMechanism(false)}>Back to sequence</button>
     <MechanismStep step={reaction} MechanismViewer={MechanismViewer}/></>;
-  return <div className="routeAnimation" ref={panel}>
+  return <div className={"routeAnimation"+(enlarged?" enlarged":"")} ref={panel}>
+    {sequence && !enlarged && <RouteLine steps={steps} current={stage.number-1} onSelect={selectStep} reasonId={reasonId}/>}
     <div className="routeAnimTools">
-    {count>1 && <div className="routeStageTabs" aria-label="Reaction stages">{step.stages.map((s,i)=>
+    {sequence && !enlarged && <small className="routeHint">Select an arrow to explore a step or a molecule to pause there.</small>}
+    {showPhases && <div className="routeStageTabs" aria-label="Reaction stages">{step.stages.map((s,i)=>
+      (enlarged || s.number===stage.number) &&
       <button key={i} title={s.label} aria-label={s.label} aria-pressed={stageNumber===i}
-        onClick={()=>{play(false);hold(false);seek(i*duration/count);}}>{s.shortLabel??s.label}</button>)}</div>}
+        onClick={()=>jump(i)}>{s.shortLabel??s.label}</button>)}</div>}
     {sequence && !enlarged && reaction.mechanism && <button onClick={()=>{play(false);showMechanism(true);}}>Explore {reaction.mechanism} mechanism</button>}
     <button onClick={()=>setProjection(!projection)}>{projection?"Show 3D atoms":"Show projected bonds"}</button>
-    {typeof document!=="undefined" && document.fullscreenEnabled && <button onClick={()=>enlarged?document.exitFullscreen():panel.current?.requestFullscreen()}>{enlarged?"Exit full screen":"Full screen"}</button>}
     </div>
     <div className="reactionStage">
-    {sequence && !enlarged && <ReactionScheme step={reaction} expanded={reason===reaction} reasonId={reasonId}
-      onReason={()=>setReason(reason===reaction?null:reaction)}/>}
+    <FullscreenButton expanded={enlarged} onClick={toggleFullscreen}/>
     {!projection && <RouteAtoms model={model} fraction={f}>{notes}</RouteAtoms>}
     {projection && <div className="stageNotes">{notes}
       <label>Orbit <input type="range" min="-3.14" max="3.14" step=".02" value={yaw} onChange={e=>turn(+e.target.value)}/></label>
@@ -110,12 +143,12 @@ function BondAnimation({step,sequence=false,MechanismViewer,paused=false}){
           const old=Math.min(1,Math.max(0,n-i)),next=Math.min(1,Math.max(0,m-i));
           const offset=i*4,dx=(v-y)*offset/len,dy=(x-u)*offset/len;
           return <line key={i} x1={x+dx} y1={y+dy} x2={u+dx} y2={v+dy}
-            stroke={old===next?"#b1c6dc":next>old?"#34d399":"#f38863"} strokeWidth="2.8"
+            stroke={old===next?"#546560":next>old?"#167762":"#b55735"} strokeWidth="2.8"
             strokeDasharray={old!==next && f>0 && f<1?"6 3":undefined} opacity={old*(1-f)+next*f}/>;
         })}</g>;
       })}
       {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
-        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill="white">{symbols[i]}</text></g>)}
+        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{symbols[i]}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
     <div className="timeline"><button onClick={()=>{if(t>=duration)seek(0);hold(false);play(!playing);}}>{playing?"Pause":held?"Continue to next stage":sequence?"Play sequence":"Play bond changes"}</button>
@@ -160,13 +193,42 @@ function MechanismStep({step,MechanismViewer}){
   </div>;
 }
 
-function ReactionScheme({step,onReason,expanded,reasonId}){
-  const arrow=<><strong className="schemeFormula">{step.reagentFormula}</strong><b aria-hidden="true">⟶</b><small>{step.reagent}</small></>;
-  return <div className="formulaScheme" aria-label="Reaction scheme">
-    <div>{step.structures.map((src,i)=><figure key={i}><img src={src} alt={"Input structure "+(i+1)}/><figcaption>{step.inputFormulas[i]}</figcaption></figure>)}</div>
-    {onReason?<button type="button" className="schemeArrow" aria-expanded={expanded} aria-controls={reasonId} onClick={onReason}>{arrow}<small>Why this reagent?</small></button>
-      :<div className="schemeArrow">{arrow}</div>}
-    <figure><img src={step.image} alt="Product structure"/><figcaption>{step.productFormula}</figcaption></figure>
+function RouteLine({steps,current,onSelect,reasonId}){
+  const strip=useRef(null);
+  useEffect(()=>{
+    const row=strip.current;
+    const selected=row.querySelector('[aria-current="step"]');
+    if(!selected)return;
+    // Follow the timeline without scrolling the page or losing keyboard focus.
+    row.scrollLeft=selected.offsetLeft+(selected.offsetWidth-row.clientWidth)/2;
+  },[current]);
+  const Cell=onSelect?"button":"div";
+  const structure=(index,src,formula,product=false)=>{
+    const label="Step "+(index+1)+(product?" product":" input")+" · "+formula;
+    return <Cell className="lineCompound" title={label} aria-label={label}
+      onClick={onSelect && (()=>onSelect(index,product?"product":"input"))}>
+      <img src={src} alt={product?"Product structure":"Input structure"}/><span>{formula}</span>
+    </Cell>;
+  };
+  return <div className="routeLine" role="group" aria-label="All reaction steps" ref={strip}>
+    {steps.map((step,i)=>{
+      // Only share an intermediate when its structure matches, including stereochemistry.
+      const shared=i && steps[i-1].product ? step.inputSmiles.indexOf(steps[i-1].product) : -1;
+      return <Fragment key={i}>
+        {i>0 && shared<0 && <span className="lineDivider" aria-hidden="true"/>}
+        {step.structures.map((src,j)=>j!==shared && <Fragment key={j}>
+          {(shared>=0 || j>0) && <span aria-hidden="true">+</span>}
+          {structure(i,src,step.inputFormulas[j])}
+        </Fragment>)}
+        <Cell className="lineArrow" aria-current={current===i?"step":undefined} aria-controls={reasonId}
+          title={onSelect?"View step "+(i+1)+" and explain this reagent":step.reagent}
+          onClick={onSelect && (()=>onSelect(i,"arrow"))}>
+          <span><small>Step {i+1}</small><strong>{step.reagentFormula}</strong></span>
+          <i aria-hidden="true"/><small>{step.reagent}</small>
+        </Cell>
+        {structure(i,step.image,step.productFormula,true)}
+      </Fragment>;
+    })}
   </div>;
 }
 
@@ -182,10 +244,7 @@ function NamedScheme({name}){
   if(!result)return <p role="status">Drawing the reaction…</p>;
   if(result.error)return <p role="alert">{result.error}</p>;
   if(result.compound)return <figure className="referenceMolecule"><img src={result.image} alt={name}/><figcaption>{result.compound}</figcaption></figure>;
-  return <div className="schemeOverview">{result.steps.map((step,i)=><div key={i}>
-    {result.steps.length>1 && <h3>Step {i+1}</h3>}
-    <ReactionScheme step={step}/>
-  </div>)}</div>;
+  return <RouteLine steps={result.steps}/>;
 }
 
 function StepDetails({step}){
@@ -208,7 +267,6 @@ function StepDetails({step}){
 }
 
 function SequenceAnimation({steps,MechanismViewer}){
-  const [overview,setOverview]=useState(false);
   const stages=steps.flatMap((reaction,i)=>{
     const phases=reaction.stages?.length?reaction.stages:[{model:reaction.animation}];
     return phases.map((phase,j)=>({
@@ -221,12 +279,7 @@ function SequenceAnimation({steps,MechanismViewer}){
     }));
   });
   return <section className="synthesisSequence" aria-label="3D reaction sequence">
-    {steps.length>1 && <button type="button" className="overviewToggle" onClick={()=>setOverview(!overview)}>
-      {overview?"Back to 3D sequence":"Show all steps"}</button>}
-    {overview && <div className="schemeOverview">{steps.map((reaction,i)=><div key={i}>
-      <h3>Step {i+1} · {reaction.title}</h3><ReactionScheme step={reaction}/>
-    </div>)}</div>}
-    <div hidden={overview}><BondAnimation sequence step={{stages}} MechanismViewer={MechanismViewer} paused={overview}/></div>
+    <BondAnimation steps={steps} step={{stages}} MechanismViewer={MechanismViewer}/>
   </section>;
 }
 

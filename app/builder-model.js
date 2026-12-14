@@ -24,7 +24,7 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
       if(fragment && attach && !busy){e.preventDefault();attach(fragment,Number(e.target.closest("[data-site]")?.dataset.site??anchor));}}}>
     <image href={mol.image} width="540" height="270"/>
     {select && !busy && mol.atoms.map(({symbol,x,y},i)=><circle key={i} cx={x} cy={y} r="12" data-site={i}
-      fill="transparent" stroke={anchor===i?"var(--cyan)":"none"} strokeWidth="2" tabIndex={0} role="button"
+      fill="transparent" stroke={anchor===i?"var(--accent)":"none"} strokeWidth="2" tabIndex={0} role="button"
       aria-label={"Select "+symbol+" "+(i+1)+" as attachment site"} aria-pressed={anchor===i} onClick={()=>select(i)}
       onKeyDown={e=>{if(e.key==="Enter" || e.key===" "){e.preventDefault();select(i);}}}/>)}</svg>
     <small>2D structure · 3D coordinates unavailable.</small></>;
@@ -50,15 +50,15 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
     parts.push({z:(z+w)/2,node:<g key={"b"+a+"-"+b} data-bond={pickingBond?index:undefined} className={pickingBond?"pickBond":undefined}
       role={pickingBond?"button":undefined} aria-label={pickingBond?label:undefined} tabIndex={pickingBond?0:undefined}
       pointerEvents={pickingBond?"auto":"none"} onKeyDown={e=>{if(pickingBond && (e.key==="Enter" || e.key===" ")){e.preventDefault();openBond(index);}}}>
-      {pickingBond && <><title>{label}</title><line x1={x} y1={y} x2={u} y2={v} stroke="var(--cyan)" strokeOpacity=".25" strokeWidth={14} strokeLinecap="round"/></>}{offsets.map(o=>
+      {pickingBond && <><title>{label}</title><line x1={x} y1={y} x2={u} y2={v} stroke="var(--accent)" strokeOpacity=".25" strokeWidth={14} strokeLinecap="round"/></>}{offsets.map(o=>
       <line key={o} x1={x+o*(y-v)/length} y1={y+o*(u-x)/length}
-        x2={u+o*(y-v)/length} y2={v+o*(u-x)/length} stroke={pickingBond?"var(--cyan)":"#acc2db"}
+        x2={u+o*(y-v)/length} y2={v+o*(u-x)/length} stroke={pickingBond?"var(--accent)":"#60768c"}
         strokeWidth={order<=1.5?3:2}/>)}</g>});
   }
   aromaticSegments(positions,mol.geometry.aromaticStrokes).forEach((segment,i)=>{
     const [a,b]=segment.map(project);
     parts.push({z:(a[2]+b[2])/2,node:<line key={"pi"+i} className="aromaticBond" x1={a[0]} y1={a[1]}
-      x2={b[0]} y2={b[1]} stroke="#acc2db" strokeWidth={2.5} pointerEvents="none"/>});
+      x2={b[0]} y2={b[1]} stroke="#60768c" strokeWidth={2.5} pointerEvents="none"/>});
   });
   points.forEach(([x,y,z],i)=>{
     const h=symbols[i]==="H";
@@ -71,8 +71,8 @@ export default function BuilderModel({mol,anchor,select,attach,busy,preview=fals
       onClick={preview && interactive?()=>select(i):undefined}
       onKeyDown={e=>{if(interactive && (e.key==="Enter" || e.key===" ")){e.preventDefault();select(i);}}}>
       <title>{symbols[i]} {i+1}</title>
-      {anchor===i && !h && <circle cx={x} cy={y} r={r+3.5} fill="none" stroke="var(--cyan)" strokeWidth="3"/>}
-      <circle cx={x} cy={y} r={r} fill={elementColor(symbols[i])} stroke={hover===i?"var(--cyan)":anchor===i?"#bae6fd":"#ffffff"} strokeWidth={hover===i||anchor===i?3:1}/>
+      {anchor===i && !h && <circle cx={x} cy={y} r={r+3.5} fill="none" stroke="var(--accent)" strokeWidth="3"/>}
+      <circle cx={x} cy={y} r={r} fill={elementColor(symbols[i])} stroke={hover===i?"var(--accent)":anchor===i?"#14b8a6":"#ffffff"} strokeWidth={hover===i||anchor===i?3:1}/>
       {!h&&<text x={x} y={y+3.5} textAnchor="middle" fill="white" fontSize={Math.min(11,r+1)}>{symbols[i]}</text>}</g>});
   });
   const atomTargets=canSelect && points.map(([x,y,z],i)=>({x,y,z,i}))

@@ -191,7 +191,11 @@ export function createOpticsScene(host,onBond) {
     geometry,
     sample(id){select(id);rotation=sampleAngle(id);drawLight();},
     analyzer(value){angle=value;drawLight();},
-    focus(value){close=value;bench.visible=!close;fit();playback();},
+    focus(value){
+      close=value;bench.visible=!close;
+      scene.background.set(getComputedStyle(host).getPropertyValue(close?"--model-bg":"--scene").trim());
+      fit();playback();
+    },
     play(value){running=value;playback();},
     zoom(factor){
       const offset=camera.position.clone().sub(orbit.target);

@@ -36,16 +36,17 @@ export default function RouteAtoms({model,fraction,children}){
     try{renderer=new THREE.WebGLRenderer({antialias:true});}
     catch{fail(true);return;}
     fail(false);
-    renderer.setClearColor(getComputedStyle(container).getPropertyValue("--scene").trim());
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+    renderer.setClearColor(getComputedStyle(container).getPropertyValue("--model-bg").trim());
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,renderer.domElement);
-    const bounds=new THREE.Box3();
-    for(const point of [...model.start,...model.end]) if(point)bounds.expandByPoint(new THREE.Vector3(...point));
-    const sphere=bounds.getBoundingSphere(new THREE.Sphere());
-    controls.target.copy(sphere.center);
-    const radius=Math.max(2,sphere.radius);
-    camera.position.copy(sphere.center).addScaledVector(savedView.current??new THREE.Vector3(.4,.2,1).normalize().multiplyScalar(3.1),radius);
+    const endpoints=[...model.start,...model.end].filter(Boolean).map(p=>new THREE.Vector3(...p));
+    const center=new THREE.Box3().setFromPoints(endpoints).getCenter(new THREE.Vector3());
+    const view=savedView.current??new THREE.Vector3(.3,.18,1).normalize();
+    let fitDistance=1;
+    controls.target.copy(center);
+    camera.position.copy(center).add(view);
     controls.update();
     scene.add(new THREE.HemisphereLight(0xffffff,0x84938e,2));
     const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(3,7,5);scene.add(light);
@@ -54,7 +55,7 @@ export default function RouteAtoms({model,fraction,children}){
       const obj=new THREE.Mesh(shape,new THREE.MeshStandardMaterial({color}));scene.add(obj);return obj;
     }
     const atoms=model.symbols.map(s=>mesh(ball,elementColor(s)));
-    const selectedMaterial=new THREE.MeshBasicMaterial({color:0xc4a6ff,side:THREE.BackSide});
+    const selectedMaterial=new THREE.MeshBasicMaterial({color:0x6749a9,side:THREE.BackSide});
     const selectedShells=atoms.map(()=>{const shell=new THREE.Mesh(ball,selectedMaterial);shell.visible=false;scene.add(shell);return shell;});
     highlight.current=ids=>{
       const selected=new Set(ids??[]);
@@ -66,12 +67,13 @@ export default function RouteAtoms({model,fraction,children}){
     const tags=atoms.map((_,i)=>{
       const tag=document.createElement("span");
       tag.className="routeElementLabel";tag.textContent=model.symbols[i];tag.dataset.atom=i;
+      if(model.symbols[i]==="H")tag.classList.add("hydrogen");
       container.appendChild(tag);
       return tag;
     });
     const contacts=(model.coordination??[]).map(contact=>{
       const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
-      const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0x5caeff,dashSize:.14,gapSize:.12,transparent:true}));
+      const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0x367cc2,dashSize:.14,gapSize:.12,transparent:true}));
       scene.add(line);return {...contact,line};
     });
     const ray=new THREE.Raycaster();
@@ -93,7 +95,7 @@ export default function RouteAtoms({model,fraction,children}){
     renderer.domElement.addEventListener("pointerleave",pointerLeave);
     renderer.domElement.addEventListener("pointerdown",pointerDown);
     renderer.domElement.addEventListener("pointerup",pointerUp);
-    const outlines=new THREE.MeshBasicMaterial({color:0x20bba7,side:THREE.BackSide});
+    const outlines=new THREE.MeshBasicMaterial({color:0x008d79,side:THREE.BackSide});
     const halos=(model.reagentAtoms??[]).map(i=>{
       const halo=new THREE.Mesh(ball,outlines);scene.add(halo);return [i,halo];
     });
@@ -104,7 +106,7 @@ export default function RouteAtoms({model,fraction,children}){
       bonds.get(key)[phase]=order;
     }
     for(const bond of bonds.values()){
-      for(let i=0;i<Math.ceil(Math.max(bond.before,bond.after));i++)bond.sticks.push(mesh(stick,0xb1c6dc));
+      for(let i=0;i<Math.ceil(Math.max(bond.before,bond.after));i++)bond.sticks.push(mesh(stick,0x60768c));
     }
     const activeSites=new Set();
     for(const bond of bonds.values()){
@@ -169,19 +171,33 @@ export default function RouteAtoms({model,fraction,children}){
           const weight=old*(1-f)+next*f;s.visible=weight>.005;
           s.position.copy(p).lerp(q,.5).addScaledVector(offset,.13*(i-(sticks.length-1)/2));
           s.scale.set(.05*weight,length,.05*weight);s.quaternion.setFromUnitVectors(axis,direction);
-          s.material.color.setHex(old===next?0xb1c6dc:old<next?0x34d399:0xf38863);
+          s.material.color.setHex(old===next?0x60768c:old<next?0x168568:0xb15a39);
         });
       }
       draw();
     };
     function resize(){
-      const w=Math.max(1,container.clientWidth),h=container.clientHeight||320;
-      renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();draw();
+      const w=container.clientWidth,h=container.clientHeight;
+      if(!w || !h)return;
+      renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+      // Fit both endpoints in the camera's frame. This keeps interpolated atoms
+      // in view without zooming during playback, even with partners side by side.
+      const relativeView=camera.position.clone().sub(controls.target).divideScalar(fitDistance);
+      const inverse=camera.quaternion.clone().invert();
+      const slope=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*.93;
+      fitDistance=3;
+      for(const point of endpoints){
+        const {x,y,z}=point.clone().sub(center).applyQuaternion(inverse);
+        const extent=Math.max((Math.abs(x)+.6)/camera.aspect,Math.abs(y)+.6);
+        fitDistance=Math.max(fitDistance,z+.6+extent/slope);
+      }
+      camera.position.copy(controls.target).addScaledVector(relativeView,fitDistance);
+      controls.update();draw();
     }
     const observer=new ResizeObserver(resize);observer.observe(container);resize();
     controls.addEventListener("change",draw);
     return ()=>{
-      savedView.current=camera.position.clone().sub(controls.target).divideScalar(radius);
+      savedView.current=camera.position.clone().sub(controls.target).divideScalar(fitDistance);
       for(const tag of tags)tag.remove();
       for(const {line} of contacts)line.geometry.dispose();
       renderer.domElement.removeEventListener("pointermove",pointerMove);
