@@ -2,6 +2,7 @@
 from collections import Counter
 from itertools import combinations
 from time import monotonic
+from local_naming import verified_names
 
 from rdkit import Chem
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
@@ -203,4 +204,13 @@ def enumerate_isomers(molecule):
                 card["image"] = drawing(Chem.MolFromSmiles(smiles))
             group.append(card)
         groups[category] = group
-    return dict(formula=CalcMolFormula(mol), parent=structure_card(mol), complete=complete, groups=groups)
+    parent = structure_card(mol)
+    # Larger galleries resolve the remaining cards on demand via molecule_names.
+    cards = [parent] + [card for group in groups.values() for card in group]
+    if len(cards) > 128:
+        cards = [parent] + [card for group in groups.values() for card in group[:6]]
+    missing = [card for card in cards if not card["name"]]
+    names = verified_names([card["smiles"] for card in missing])
+    for card in missing:
+        card["name"] = names.get(card["smiles"])
+    return dict(formula=CalcMolFormula(mol), parent=parent, complete=complete, groups=groups)

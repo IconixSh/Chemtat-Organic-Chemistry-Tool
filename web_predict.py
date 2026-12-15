@@ -10,6 +10,7 @@ from chemistry import (Chem, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_lea
                        alkene_preferences, elimination_products, has_benzene_ring, library_donor, model, score_substitution, products, substitution_rates)
 from trajectory import Trajectory
 from elimination_trajectory import EliminationTrajectory
+from local_naming import parse_names
 
 
 def drawing(mol):
@@ -26,6 +27,10 @@ def resolve_structure(name):
     parser = Chem.SmilesParserParams()
     parser.parseName = False
     mol = Chem.MolFromSmiles(name,parser)
+    if mol is None:
+        local = parse_names([name]).get(name)
+        if local:
+            mol = Chem.MolFromSmiles(local)
     if mol is None:
         try:
             with urlopen("https://opsin.ch.cam.ac.uk/opsin/" + quote(name, safe="") + ".json", timeout=8) as r:

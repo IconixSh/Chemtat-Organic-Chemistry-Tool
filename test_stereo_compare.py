@@ -18,7 +18,7 @@ class StereoLabTests(unittest.TestCase):
             BytesIO(b"2-fluorobutane"),
             BytesIO(b'{"smiles":"CCC(F)C"}')
         ]
-        with patch("molecule_builder.urlopen",side_effect=responses):
+        with patch("molecule_builder.verified_names",return_value={}), patch("molecule_builder.urlopen",side_effect=responses):
             self.assertIsNone(name_for("CC[C@H](F)C"))
 
     def test_mirror_coordinates(self):
