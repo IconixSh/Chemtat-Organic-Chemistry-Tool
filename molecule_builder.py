@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from rdkit import Chem
 from rdkit.Chem.Draw import rdMolDraw2D
 from chemistry import aromatic_strokes, has_benzene_ring, model
+from local_naming import verified_names
 
 ELEMENTS = {"C", "N", "O", "S", "P", "F", "Cl", "Br", "I"}
 GROUPS = {"Methyl": "C", "Ethyl": "CC", "Hydroxyl": "O", "Amino": "N",
@@ -38,13 +39,16 @@ COMMON_NAMES.update({
 })
 
 
-def name_for(smiles):
+def name_for(smiles, *, batch=None):
     molecule = Chem.MolFromSmiles(smiles)
     if molecule is None or not molecule.GetNumAtoms():
         return None
     smiles = Chem.MolToSmiles(molecule)
     if smiles in COMMON_NAMES:
         return COMMON_NAMES[smiles]
+    local = verified_names([smiles]) if batch is None else batch
+    if smiles in local:
+        return local[smiles]
     # Standardized database records for organomagnesium compounds may be disconnected salts.
     # Name the exact drawn RMgX graph directly for common monovalent carbon ligands.
     for halogen,suffix in (("Cl","chloride"),("Br","bromide"),("I","iodide")):

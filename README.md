@@ -9,6 +9,7 @@ Install Node.js 22.16 or later and activate a Python environment with RDKit and 
 ```sh
 conda create -n pathway-web -c conda-forge python=3.13 rdkit numpy
 conda activate pathway-web
+python -m pip install -r requirements-naming.txt
 ```
 
 From the repository root on this branch:
@@ -18,7 +19,13 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Next.js and select **Predict reaction** to run the prefilled bromoethane example. Switch between **2D** and **3D**, select a pathway, and play or scrub the timeline. SMILES inputs work offline after installation. IUPAC names use the OPSIN service.
+Open the local URL printed by Next.js and select **Predict reaction** to run the prefilled bromoethane example. Switch between **2D** and **3D**, select a pathway, and play or scrub the timeline.
+
+### Local chemical names
+
+Install Java 8 or newer and ensure `java -version` works in the terminal that starts Next.js. Install `requirements-naming.txt` in the same Python environment as RDKit. Run `python -m unittest test_local_naming` to check the installation.
+
+All workspaces share a curated name table and a local generator (NISPO). Before displaying a generated name, Chemtat parses it with the OPSIN CLI bundled with py2opsin and compares canonical isomeric SMILES using RDKit. This checks the structure, including specified stereochemistry, without guaranteeing a unique preferred IUPAC name. Typed names also try local OPSIN first. Unsupported structures and unavailable local dependencies can still trigger the existing online lookups. Unresolved structures retain their fallback labels.
 
 For elimination, enter 2-bromobutane (`CC(Br)CC`), select **E1** or **E2** under **Reaction**, then predict. Select an alkene in **Predicted pathway** to inspect its bond-line product or play its animation. E1 shows ionization followed by proton removal. E2 shows concerted anti elimination. These examples cover direct beta elimination from alkyl halides. Regioisomers are listed by connectivity; the viewer does not predict their yields or resolve E/Z ratios. **Compare pathways** includes elimination candidates at high temperature.
 
