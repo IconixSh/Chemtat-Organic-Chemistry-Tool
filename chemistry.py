@@ -103,6 +103,7 @@ def substitution_rates(center):
         attack="The three-membered ring severely constrains backside displacement at a ring carbon."
         ion="An ordinary planar cyclopropyl carbocation is strongly disfavored."
     return dict(sn1=sn1,sn2=sn2,ion=ion,attack=attack,cyclopropylcarbinyl=cyclopropylcarbinyl,
+                site=site,resonance=resonance,branched=branches>=2,expanding=expanding,
                 sn1Trend="geometry-dependent" if sum(b.IsInRing() for b in center.GetBonds())>=3 or expanding or cyclopropylcarbinyl else "strongly disfavored" if not sn1 else "favored" if sn1>=4 else "intermediate",
                 sn2Trend="blocked" if not sn2 else "strongly hindered" if sn2==1 else "hindered" if sn2<=3 else "least hindered" if degree==0 else "accessible")
 

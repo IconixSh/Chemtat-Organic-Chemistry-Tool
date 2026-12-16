@@ -56,9 +56,11 @@ REAGENT_NAMES={}
 REAGENT_CONDITIONS={}
 COMPONENT_ROLES={}
 STRUCTURE_NAMES={}
+COMPONENT_STRUCTURES={}
 for name,smiles,aliases,roles,groups in json.loads(Path(__file__).with_name("library_entries.json").read_text(encoding="utf8")):
     for label in (name,*aliases):
         COMPONENT_ROLES[label.lower()]=roles
+        if smiles: COMPONENT_STRUCTURES.setdefault(label.casefold(),smiles)
     if smiles and groups:
         canonical=Chem.CanonSmiles(smiles)
         STRUCTURE_NAMES.setdefault(canonical,[]).extend([name,*aliases])
@@ -83,6 +85,21 @@ NAMES.update({"cyclohexanol":"OC1CCCCC1","cyclohexene":"C1=CCCCC1","adipic acid"
               "hexanedioic acid":"O=C(O)CCCCC(=O)O","hexane-1,6-dioic acid":"O=C(O)CCCCC(=O)O"})
 
 DISPLAY = {Chem.CanonSmiles(smi):name for name,smi in NAMES.items()}
+KNOWN_NAMES = {**DISPLAY, **COMMON_NAMES}
+
+
+def known_route_names(result):
+    """Reuse exact graph names without waiting for external naming services."""
+    structures=set()
+    for branch in ("steps","stages","outcomes"):
+        for step in result.get(branch,[]):
+            structures.update(step.get("inputSmiles",[]))
+            structures.add(step.get("product"))
+            for phase in step.get("stages") or [step]:
+                model=phase.get("model") or phase.get("animation") or {}
+                structures.add(model.get("productStructure"))
+                structures.update(p.get("structure") for p in model.get("participants",[]))
+    return {s:KNOWN_NAMES[s] for s in structures if s in KNOWN_NAMES}
 
 def resolve(value):
     if not isinstance(value,str) or not 1<=len(value.strip())<=160:
@@ -187,6 +204,7 @@ def ozone_stages(substrate,goal):
     order=[]
     first=schematic(inputs,intermediate,order)
     second=schematic(final_inputs,product)
+    first["productLabel"]=second["participants"][0]["label"]="Primary ozonide"
     align_intermediate(first,order,second)
     return [
         dict(label="Ozone addition",reagent="Ozone (O₃)",model=first,
@@ -207,7 +225,7 @@ def align_intermediate(first,order,second):
         second[phase]=[None if p is None else ((p-old.mean(0))@(u@vt)+new.mean(0)).round(3).tolist() for p in second[phase]]
 
 
-def chromate_stages(substrate,goal):
+def chromate_stages(substrate,goal,jones=False):
     acid=Chem.MolFromSmiles("O[Cr](=O)(=O)O")
     esterify=AllChem.ReactionFromSmarts("[C:1][OH:2].O[Cr:3](=[O:4])(=[O:5])[OH:6]>>[C:1][O:2][Cr:3](=[O:4])(=[O:5])[OH:6]")
     ester=esterify.RunReactants((substrate,acid))[0][0]
@@ -235,6 +253,7 @@ def chromate_stages(substrate,goal):
         dict(terms=["chromate ester"],atoms=first["productAtoms"],endpoint="end")
     ])
     second=schematic((ester,),product)
+    first["productLabel"]=second["participants"][0]["label"]="Chromate ester"
     leaving_groups(second,"chromate-cleavage")
     # Track the carbon-bound H into solvent water during carbonyl formation.
     h,carbon=next((i,j) for a,b,_ in second["before"] for i,j in ((a,b),(b,a))
@@ -268,7 +287,11 @@ def chromate_stages(substrate,goal):
              caption="Chromium from the oxidant, incorporated in the chromate ester"),
         dict(terms=["hydrogen on the alcohol carbon"],atoms=[h])]
     align_intermediate(first,order,second)
-    return [dict(label="Chromate ester formation",reagent="Chromic acid in aqueous acid",model=first,
+    if jones:
+        first["textTargets"][0].update(terms=["Chromic acid in aqueous acetone","Chromic acid","H₂CrO₄"],
+                                       caption="Chromic acid in aqueous acetone")
+        second["textTargets"][0].update(terms=["Chromic acid","H₂CrO₄","chromium(VI)"])
+    return [dict(label="Chromate ester formation",reagent="Chromic acid in aqueous acetone" if jones else "Chromic acid in aqueous acid",model=first,
                  action="The alcohol oxygen bonds to chromium(VI). Proton exchange and water loss form the chromate ester."),
             dict(label="Carbonyl formation",reagent="Water as base",model=second,
                  action="Water accepts the hydrogen on the alcohol carbon. The C=O bond forms as the O–Cr bond breaks and the chromium-containing group leaves. Later chromium speciation is unresolved.")]
@@ -282,11 +305,7 @@ def reagent_geometry(smiles):
             [[b.GetBeginAtomIdx(),b.GetEndAtomIdx(),b.GetBondTypeAsDouble()] for b in mol.GetBonds()])
 
 
-def show_reagent(model,group_id):
-    """Display an untracked library participant alongside a net transformation."""
-    if model["reagentAtoms"] or group_id not in REAGENT_STRUCTURES:
-        return
-    name,smiles=REAGENT_STRUCTURES[group_id]
+def context_molecule(model,name,smiles,catalyst=False):
     symbols,xyz,embedded,bonds=reagent_geometry(smiles)
     xyz=xyz.copy()
     xyz[:,0]+=min(p[0] for p in model["start"]+model["end"] if p)-3-xyz[:,0].max()
@@ -295,7 +314,70 @@ def show_reagent(model,group_id):
     for phase in ("start","end"): model[phase].extend(xyz.round(3).tolist())
     for phase in ("before","after"): model[phase].extend([[a+offset,b+offset,n] for a,b,n in bonds])
     model.setdefault("participants",[]).append(dict(label=name,structure=smiles,atoms=list(range(offset,offset+len(symbols)))))
-    model.update(reagentAtoms=list(range(offset,offset+len(symbols))),contextReagent=name,spatial=model["spatial"] and embedded)
+    if not catalyst:
+        model["reagentAtoms"].extend(range(offset,offset+len(symbols)))
+    model.update(contextReagent=name,spatial=model["spatial"] and embedded)
+
+
+def show_reagent(model,group):
+    """Display an untracked library participant alongside a net transformation."""
+    if model["reagentAtoms"]:return
+    if group["id"] in REAGENT_STRUCTURES:
+        context_molecule(model,*REAGENT_STRUCTURES[group["id"]])
+        return
+    for part in condition_roles(group["reagent"],group.get("reagentFormula","")):
+        token=part["formula"]
+        smiles=ALTERNATIVE_STRUCTURES.get(token) or COMPONENT_STRUCTURES.get(part["name"].casefold())
+        if smiles and "*" not in smiles:
+            context_molecule(model,part["name"],smiles)
+            return
+
+
+def alcohol_oxidation_stages(substrate,goal,group):
+    """Map the alcohol oxygen through an ester, showing the reacting oxidant core."""
+    key=group["id"]
+    iodine=key=="dmp"
+    label="Alkoxyperiodinane" if iodine else "Chromate ester"
+    if iodine:
+        donor=REAGENT_STRUCTURES[key][1]
+        pattern="[I:3]-[O;X2]-[C](=O)[CH3]>>[C:1][O:2][I:3]"
+        action="The alcohol oxygen replaces an acetate ligand on iodine. Proton transfer gives an alkoxyperiodinane."
+    elif key=="named-22":
+        donor="[O-][Cr](=O)(=O)Cl"
+        pattern="[O-][Cr:3]>>[C:1][O:2][Cr:3]"
+        action="The alcohol oxygen binds chromium in PCC. The chlorochromate ester is shown after proton transfers. Pyridinium and small byproducts are omitted."
+    elif key=="named-68":
+        donor="[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"
+        pattern="[O-][Cr:3]>>[C:1][O:2][Cr:3]"
+        action="The alcohol oxygen binds a chromium center of PDC. This schematic ester shows the reacting dichromate unit without pyridinium ions or proton transfers."
+    else:
+        donor="O=[Cr](=O)=O"
+        pattern="[Cr:3]=[O:4]>>[C:1][O:2][Cr:3][OH:4]"
+        action=("The chromium trioxide–pyridine complex oxidizes the alcohol in dichloromethane. " if key=="named-20"
+                else "Pyridine acts as a basic solvent and coordinates chromium trioxide. ")
+        action+="The alcohol oxygen binds the chromium center. Only the reactive CrO₃ unit is shown."
+    inputs=(substrate,Chem.MolFromSmiles(donor))
+    activate=AllChem.ReactionFromSmarts("[C;X4;H1,H2,H3:1][OH:2]."+pattern)
+    cleave=AllChem.ReactionFromSmarts("[C;X4;H1,H2,H3:1][O:2]"+("[I]" if iodine else "[Cr]")+">>[C:1]=[O:2]")
+    for (ester,) in activate.RunReactants(inputs,maxProducts=48):
+        Chem.SanitizeMol(ester)
+        for (product,) in cleave.RunReactants((ester,)):
+            Chem.SanitizeMol(product)
+            if Chem.MolToSmiles(product)!=goal:continue
+            order=[]
+            first=schematic(inputs,ester,order)
+            second=schematic((ester,),product)
+            align_intermediate(first,order,second)
+            first["productLabel"]=second["participants"][0]["label"]=label
+            first["participants"][1]["terms"]=[group["reagent"],group["reagentFormula"]]
+            leaving_groups(first,"oxidant-activation")
+            leaving_groups(second,"iodine-cleavage" if iodine else "chromate-cleavage")
+            element="I" if iodine else "Cr"
+            second["reagentAtoms"]=[i for i,s in enumerate(second["symbols"]) if s==element]
+            return [dict(label=label+" formation",model=first,reagent=group["reagent"],action=action),
+                    dict(label="Carbonyl formation",model=second,reagent=group["reagent"],
+                         action=f"A base removes the hydrogen on the alcohol carbon. The C=O bond forms as the O–{element} bond breaks. The departing fragment is schematic.")]
+    return []
 
 
 def possible(mol, partner, enabled, extra=None):
@@ -387,6 +469,8 @@ def plan(data):
     target=resolve(data.get("target"))
     goal=Chem.MolToSmiles(target)
     start=Chem.MolToSmiles(resolve(data.get("reactant")))
+    if data.get("mode")=="alternative":
+        return search_route(data,goal,start)
     unrestricted=data.get("reagents") is None and not (data.get("libraryReagents") or data.get("libraryReagent"))
     record=patent_example(start,goal) if unrestricted and start!=goal else None
     if record and data.get("partner") and Chem.MolToSmiles(resolve(data["partner"])) not in record["inputs"]:
@@ -448,6 +532,16 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True):
     if type(depth) is not int or not 1<=depth<=6: raise ValueError("Choose a maximum of one to six steps.")
     if start==goal: return dict(steps=[],message="The starting material already matches the target.",visited=1)
     allowed=set(enabled)
+    if data.get("mode")=="alternative":
+        # Regenerate just the chosen edge. Never substitute a different intermediate.
+        for key,group,rule,inputs,product in possible(Chem.MolFromSmiles(start),partner,allowed,extra):
+            if key!=goal or group["id"]!=data.get("groupId") or rule.get("reagent",group["reagent"])!=data.get("choice"):
+                continue
+            step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
+            step["alternatives"]=alternative_reagents(step,partner,allowed,extra)
+            step["selectionReason"]="You chose this reagent for the same starting material and product."
+            return dict(steps=[step],visited=1)
+        raise ValueError("That reagent cannot reproduce this step with the current reaction partners.")
     for tier in sorted({priority(i) for i in allowed}):
         if tier==2 and not allow_dmp_fallback: break
         pool={i for i in allowed if priority(i)<=tier}
@@ -467,11 +561,71 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True):
 
 def alternative_reagents(step,partner,allowed,extra):
     alternatives={}
-    for product,group,rule,_,_ in possible(Chem.MolFromSmiles(step["reactant"]),partner,allowed,extra):
+    for product,group,rule,inputs,_ in possible(Chem.MolFromSmiles(step["reactant"]),partner,allowed,extra):
         name=rule.get("reagent",group["reagent"])
-        if product==step["product"] and name!=step["reagent"]:
-            alternatives.setdefault(name,dict(reagent=name,rationale=rule.get("why",group.get("why"))))
+        if product==step["product"] and name!=step["reagent"] and name not in alternatives:
+            partner_reagent=group["id"]=="carboxylate-alkylation" or group["id"].startswith("library-donor-")
+            if partner_reagent:
+                parts=[dict(name=name,formula=formula(inputs[1]),image=drawing(inputs[1]),role="Nucleophile")]
+            else:
+                parts=alternative_components(name,group)
+            alternatives[name]=dict(groupId=group["id"],reagent=name,rationale=rule.get("why") or group.get("why") or rule["title"],
+                                    components=parts)
     return list(alternatives.values())
+
+
+# Structures of individual components missing from the searchable library.
+# Keep generic conditions (heat, light, unspecified catalysts) as text.
+ALTERNATIVE_STRUCTURES={
+    "Zn":"[Zn]","ROOR":"*OO*",
+    "CrO₃·2C₅H₅N":"O=[Cr](=O)(=O)(<-n1ccccc1)<-n1ccccc1",
+    "CrO₃":"O=[Cr](=O)=O","C₅H₅N":"n1ccccc1","CH₂Cl₂":"ClCCl",
+    "[C₅H₅NH][CrO₃Cl]":"[nH+]1ccccc1.[O-][Cr](=O)(=O)Cl",
+    "(C₅H₅NH)₂Cr₂O₇":"[nH+]1ccccc1.[nH+]1ccccc1.[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]",
+    "CrO₂Cl₂":"Cl[Cr](=O)(=O)Cl","H₂CrO₄":"O[Cr](=O)(=O)O",
+    "(C₂H₅)₂O":"CCOCC","CH₃CHO":"CC=O","H₂O":"O","H₃O⁺":"[OH3+]","H⁺":"[H+]",
+    "THF":"C1CCOC1","Ni":"[Ni]","NO₂⁻":"[O-]N=O","FeBr₃":"Br[Fe](Br)Br",
+    "OH⁻":"[OH-]","OH⁻ (aq)":"[OH-]","NaOH (aq)":"[Na+].[OH-]","AlCl₃":"Cl[Al](Cl)Cl",
+    "CN⁻":"[C-]#N","HCN":"C#N","HCHO":"C=O","NH₃":"N","CO₃²⁻":"O=C([O-])[O-]",
+    "(CH₃)₂CHCl":"CC(Cl)C","HgSO₄":"[Hg+2].[O-]S(=O)(=O)[O-]","CaO":"[Ca+2].[O-2]",
+    "CH₃COO⁻":"CC(=O)[O-]","Cu²⁺":"[Cu+2]","C₄H₄O₆²⁻":"[O-]C(=O)C(O)C(O)C(=O)[O-]",
+    "C₆H₅SO₂Cl":"O=S(=O)(Cl)c1ccccc1","C₆H₅OH":"Oc1ccccc1","SnCl₂":"Cl[Sn]Cl",
+    "ZnCl₂":"Cl[Zn]Cl","[(CH₃)₂CHCH₂]₂AlH":"CC(C)C[AlH]CC(C)C",
+    "C₈H₄KNO₂":"[K+].O=C1[N-]C(=O)c2ccccc21","[Ag(NH₃)₂]⁺":"N->[Ag+]<-N",
+    "NH₂OH":"NO","C₆H₃(NO₂)₂NHNH₂":"NNc1ccc([N+](=O)[O-])cc1[N+](=O)[O-]",
+    "HI":"I","NH₂NHCONH₂":"NNC(=O)N","SbF₃":"F[Sb](F)F","(CH₃)₂Cd":"C[Cd]C"
+}
+ALTERNATIVE_ROLES={
+    "ROOR":"Radical initiator. Stars indicate variable groups.",
+    "CrO₃·2C₅H₅N":"Chromium(VI) oxidant","CrO₃":"Oxidizing agent",
+    "[C₅H₅NH][CrO₃Cl]":"Pyridinium chlorochromate (PCC), oxidizing agent",
+    "(C₅H₅NH)₂Cr₂O₇":"Pyridinium dichromate (PDC), oxidizing agent",
+    "CH₂Cl₂":"Solvent","C₅H₅N":"Basic solvent and ligand",
+    "C₁₃H₁₃IO₈":"Oxidizing agent","Pd–C":"Hydrogenation catalyst on a carbon support",
+}
+
+
+@lru_cache(maxsize=256)
+def component_drawing(smiles):
+    mol=Chem.MolFromSmiles(smiles)
+    return drawing(mol) if mol is not None else None
+
+
+def alternative_components(name,group):
+    parts=condition_roles(name,group["reagentFormula"])
+    for part in parts:
+        token=part["formula"]
+        smiles=ALTERNATIVE_STRUCTURES.get(token) or COMPONENT_STRUCTURES.get(part["name"].casefold())
+        if not smiles and len(parts)==1 and group["id"] in REAGENT_STRUCTURES:
+            part["name"],smiles=REAGENT_STRUCTURES[group["id"]]
+        if smiles: part["image"]=component_drawing(smiles)
+        if token=="Cu" and "heated copper" in name.lower():
+            part["role"]="Dehydrogenation catalyst"
+        elif token in ALTERNATIVE_ROLES:
+            part["role"]=ALTERNATIVE_ROLES[token]
+        elif part["role"] in ("See the transformation described above.","reaction reagent"):
+            part["role"]=""
+    return parts
 
 
 def condition_roles(condition,formula_text):
@@ -512,8 +666,10 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
     elif group["id"]=="oxidative-ozonolysis":
         step["stages"]=ozone_stages(inputs[0],key)
-    elif group["id"]=="dichromate-alcohol":
-        step["stages"]=chromate_stages(inputs[0],key)
+    elif group["id"] in ("dichromate-alcohol","named-27"):
+        step["stages"]=chromate_stages(inputs[0],key,group["id"]=="named-27")
+    elif group["id"] in ("named-20","named-21","named-22","named-68","dmp"):
+        step["stages"]=alcohol_oxidation_stages(inputs[0],key,group)
     else:
         scene=step["animation"]
         leaving_groups(scene,group["id"])
@@ -524,8 +680,23 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         stages=added_reagent(scene,group["id"],reagent_geometry)
         if stages:
             step["stages"]=stages
+        elif group["id"] in ("hydrogen","nickel-hydrogenation","named-67"):
+            metal={"hydrogen":"Pd","nickel-hydrogenation":"Ni","named-67":"Cu"}[group["id"]]
+            context_molecule(scene,metal+" surface site","["+metal+"]",catalyst=True)
+            if metal=="Cu":
+                lost=[i for i,s in enumerate(scene["symbols"]) if s=="H" and scene["end"][i] is None]
+                if len(lost)==2:
+                    site=np.array(scene["start"][-1])
+                    for i,dx in zip(lost,(-.37,.37)):
+                        scene["end"][i]=(site+[dx,1.9,0]).tolist()
+                    scene["after"].append([*lost,1])
+                scene["action"]="Heated copper promotes dehydrogenation. The alcohol loses one H from oxygen and one from carbon as C=O forms. The two hydrogens leave as H₂. One Cu atom represents the surface."
+            else:
+                scene["action"]=f"One {metal} atom represents the catalytic surface. "+scene.get("action",step["rationale"])
         else:
-            show_reagent(scene,group["id"])
+            show_reagent(scene,group)
+            if scene.get("contextReagent") and not scene.get("action"):
+                scene["action"]=step["rationale"]+" The animation shows the net bond changes. The reagent is shown separately because its individual transfers are not mapped."
     if group["id"]=="carboxylate-alkylation":
         step.update(mechanism="SN2",mechanismSubstrate=Chem.MolToSmiles(inputs[0]),
                          donor=Chem.MolToSmiles(inputs[1]),solvent="DMSO")
@@ -706,5 +877,8 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
 
 
 if __name__=="__main__":
-    try: print(json.dumps(plan(json.load(sys.stdin)),separators=(",",":")))
+    try:
+        result=plan(json.load(sys.stdin))
+        result["knownNames"]=known_route_names(result)
+        print(json.dumps(result,separators=(",",":")))
     except (ValueError,KeyError,TypeError) as exc: print(json.dumps({"error":str(exc)}))

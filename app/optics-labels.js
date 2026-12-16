@@ -1,73 +1,55 @@
-// Project bench landmarks onto an overlay so names stay upright as the camera orbits.
-export function createBenchLabels(host, parts){
-  const ns="http://www.w3.org/2000/svg";
-  const overlay=document.createElementNS(ns,"svg");
-  overlay.setAttribute("class","benchLabels");
-  overlay.setAttribute("aria-hidden","true");
-  host.appendChild(overlay);
-  function element(tag,parent){
-    const node=document.createElementNS(ns,tag);
-    parent.appendChild(node);
-    return node;
+import {Scene} from "three";
+import {CSS3DObject,CSS3DRenderer} from "three/addons/renderers/CSS3DRenderer.js";
+
+// Each plaque occupies a fixed span along the bench, in world units.
+const plaques=[
+  [-5.08,1.42,"Light source"],
+  [-3.84,.92,"Light beam"],
+  [-2.6,1.42,"Polarizer"],
+  [0,2.85,"Sample cell","Sample molecule"],
+  [1.97,.9,"Bench rail"],
+  [3.28,1.58,"Analyzer","Analyzer axis"],
+  [5,1.55,"Screen"]
+];
+
+export function benchSigns(host,top){
+  // The same perspective camera projects the lettering for WebGL and SVG.
+  const layer=new CSS3DRenderer();
+  const sheet=new Scene();
+  const root=layer.domElement;
+  root.className="benchSigns";
+  root.setAttribute("aria-hidden","true");
+  host.appendChild(root);
+  for(const [x,width,title,detail] of plaques){
+    const plate=document.createElement("div");
+    plate.className="benchSign";
+    plate.style.width=width*100+"px";
+    plate.textContent=title;
+    if(detail){
+      const line=document.createElement("span");
+      line.textContent=detail;
+      plate.appendChild(line);
+    }
+    const sign=new CSS3DObject(plate);
+    plate.style.pointerEvents="none";
+    sign.scale.setScalar(.01);
+    sign.position.set(x,top,1.33);
+    sign.rotation.x=-Math.PI/2;
+    sheet.add(sign);
   }
-  const leaders=element("g",overlay),names=element("g",overlay);
-  const labels=parts.map(part=>{
-    const line=element("line",leaders),dot=element("circle",leaders),name=element("text",names);
-    dot.setAttribute("r","2.5");
-    name.textContent=part.name;
-    return {...part,line,dot,name,point:part.anchor.clone()};
-  });
-  function layoutRow(row,width,y,top){
-    // Preserve projected left-to-right order, even when viewed from behind the bench.
-    let right=width-8;
-    for(let i=row.length-1;i>=0;i--){
-      const item=row[i];
-      item.left=Math.min(item.x-item.width/2,right-item.width);
-      right=item.left-10;
-    }
-    let left=8;
-    for(const item of row){
-      item.left=Math.max(left,item.left);
-      const x=item.left+item.width/2;
-      left=item.left+item.width+10;
-      item.name.setAttribute("x",x);
-      item.name.setAttribute("y",y);
-      item.line.setAttribute("x1",x);
-      item.line.setAttribute("y1",y+(top?9:-9));
-      item.line.setAttribute("x2",item.x);
-      item.line.setAttribute("y2",item.y);
-      item.dot.setAttribute("cx",item.x);
-      item.dot.setAttribute("cy",item.y);
-    }
-  }
-  function update(camera){
-    const width=host.clientWidth,height=host.clientHeight;
-    if(!width || !height || overlay.style.display==="none")return;
-    camera.updateMatrixWorld();
-    const visible=[];
-    for(const item of labels){
-      item.point.copy(item.anchor);
-      item.object.localToWorld(item.point).project(camera);
-      const {x,y,z}=item.point;
-      const onScreen=Math.abs(x)<=1 && Math.abs(y)<=1 && Math.abs(z)<=1;
-      for(const node of [item.line,item.dot,item.name])node.style.display=onScreen?"":"none";
-      if(!onScreen)continue;
-      item.x=(x+1)*width/2;
-      item.y=(1-y)*height/2;
-      item.width=item.name.getComputedTextLength();
-      visible.push(item);
-    }
-    for(const top of [true,false]){
-      const items=visible.filter(item=>item.top===top).sort((a,b)=>a.x-b.x);
-      let row=[],used=0,y=top?20:height-52;
-      for(const item of items){
-        if(row.length && used+item.width>width-16){
-          layoutRow(row,width,y,top);row=[];used=0;y+=top?20:-20;
-        }
-        row.push(item);used+=item.width+10;
+  return {
+    resize:(width,height)=>layer.setSize(width,height),
+    render(camera,close){
+      root.hidden=close || camera.position.y<=top;
+      if(root.hidden)return;
+      // Use the near edge of the rail and turn the lettering for rear views.
+      const rear=camera.position.z<0;
+      for(const sign of sheet.children){
+        sign.position.z=rear?-1.33:1.33;
+        sign.rotation.z=rear?Math.PI:0;
       }
-      layoutRow(row,width,y,top);
-    }
-  }
-  return {update,show(value){overlay.style.display=value?"":"none";},dispose(){overlay.remove();}};
+      layer.render(sheet,camera);
+    },
+    dispose:()=>root.remove()
+  };
 }

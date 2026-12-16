@@ -122,7 +122,7 @@ class EliminationTrajectory:
             charges[self.alpha]+=1
         if transfer>=.999:
             charges[self.base]+=1
-        labels = [a+{1:"+",-1:"-"}.get(q,"") for a,q in zip(self.atoms,charges)]
+        labels = [a+"+"*q+"-"*(-q) for a,q in zip(self.atoms,charges)]
         if t>=.90:
             note="Alkene product. The base has accepted the beta hydrogen and the carbon-carbon double bond is complete."
         elif self.e1 and loss<.999:

@@ -36,6 +36,10 @@ def leaving_groups(model, group):
             name="Acetate"
         elif group=="chromate-cleavage" and symbols[root]=="Cr":
             name="Reduced chromium fragment"
+        elif group=="iodine-cleavage" and symbols[root]=="I":
+            name="Reduced iodine fragment"
+        elif group=="oxidant-activation" and symbols[anchor]=="I" and symbols[root]=="O":
+            name="Acetate"
         elif group=="hydrolysis" and symbols[root]=="O" and composition["C"]:
             name="Alkoxy group"
         elif composition=={"O":1,"H":1} and group in {

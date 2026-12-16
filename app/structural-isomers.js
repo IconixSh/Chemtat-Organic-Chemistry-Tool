@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {MoleculeInput,MoleculeName} from "./molecule-name";
 import ResultHeader from "./result-header";
+import {StructurePreview} from "./chemical-library";
 
 const categories=[
   {id:"chain",name:"Chain",description:"The carbon skeleton changes.",pair:["butane","2-methylpropane"],input:"CCCC",partner:"CC(C)C",formula:"C₄H₁₀"},
@@ -13,9 +14,19 @@ const formulaText=value=>value.replace(/\d/g,d=>"₀₁₂₃₄₅₆₇₈₉"
 const pageSize=6;
 
 function Structure({card,label}){
+  const dialog=useRef(null);
+  const [open,setOpen]=useState(false);
+  const name=card.name??<MoleculeName structure={card.smiles} fallback={label}/>;
   return <figure className="isomerStructure">
     {card.image?<img src={card.image} alt={"Bond-line structure of "+(card.name??label)}/>:<span className="drawingPlaceholder">Preparing drawing…</span>}
-    <figcaption>{card.name??<MoleculeName structure={card.smiles} fallback={label}/>}</figcaption>
+    <figcaption>{name}</figcaption>
+    {card.smiles && <>
+      <button type="button" onClick={()=>{setOpen(true);dialog.current.showModal();}}>View in 3D</button>
+      <dialog ref={dialog} className="isomerModel" aria-label="Isomer model" onClose={()=>setOpen(false)}>
+        <div className="toolbar"><strong>{name}</strong><button type="button" onClick={()=>dialog.current.close()}>Close</button></div>
+        {open && <StructurePreview entry={card} standalone/>}
+      </dialog>
+    </>}
   </figure>;
 }
 
@@ -60,7 +71,7 @@ export default function StructuralIsomers({initial="",build}){
       <p>Structural or <strong>constitutional isomers</strong> have the same molecular formula, but their atoms are bonded in a different order.</p>
       <form onSubmit={e=>{e.preventDefault();find(value,"constitutional");}}>
         <fieldset disabled={busy} className="isomerEntry">
-          <MoleculeInput label="Molecule" onBuild={build} generated={generated} value={value} required
+          <MoleculeInput label="Molecule" onBuild={build} onPlace={smiles=>{setGenerated(true);setValue(smiles);setError("");}} generated={generated} value={value} required
             placeholder="Enter an IUPAC name or SMILES" maxLength={160}
             onChange={e=>{setGenerated(false);setValue(e.target.value);setError("");}}/>
           <button className="primary" type="submit">Find structural isomers</button>

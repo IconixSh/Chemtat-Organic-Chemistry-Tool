@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from "react";
 import {createOpticsScene} from "./optics-scene";
 import {samples,sampleAngle,signedAngle,pathDm,concentration,transmissionAmplitude} from "./polarimetry.mjs";
 import dynamic from "next/dynamic";
+import {Tool} from "./studio";
 const BondInspector=dynamic(()=>import("./bond-inspector"),{ssr:false});
 
 function AnalyzerDial({angle,rotation}){
@@ -39,22 +40,23 @@ export default function StereoDemo() {
   return <section className="opticsLab" aria-label="Menthol and neomenthol polarimetry demo">
     <div className="opticsStage">
       <h2>{sample.name} in polarized light</h2>
-      <div className="opticsViewport">
+      <div className="opticalBoard"><div className="opticsViewport">
         <div ref={host} className="opticsScene" role="img" aria-label={close?
           "Rotatable ball-and-stick model of "+sample.name:
           "Optical bench. The light beam travels from the source through the polarizer, sample cell and rotating analyzer to the screen. Labels identify the sample molecule, analyzer transmission axis and bench rail."}/>
         <div className="opticsZoom">
-          <button aria-label="Zoom in" onClick={()=>scene.current.zoom(.8)}>+</button>
-          <button aria-label="Zoom out" onClick={()=>scene.current.zoom(1.25)}>−</button>
+          <Tool name="plus" label="Zoom in" onClick={()=>scene.current.zoom(.8)}/>
+          <Tool name="minus" label="Zoom out" onClick={()=>scene.current.zoom(1.25)}/>
         </div>
       </div>
-      {!close && <AnalyzerDial angle={angle} rotation={rotation}/>}
       <div className="opticsActions">
         <button onClick={()=>setClose(!close)}>{close?"Return to optical bench":"Inspect molecule"}</button>
         {close && <button onClick={()=>inspect({index:0,geometry:scene.current.geometry()})}>Inspect bond orbitals</button>}
         {!close && <button onClick={()=>setPlaying(!playing)}>{playing?"Pause light":"Play light"}</button>}
         <small>Drag to orbit · Scroll or pinch to zoom</small>
       </div>
+      </div>
+      {!close && <AnalyzerDial angle={angle} rotation={rotation}/>}
       <p className="opticsLegend">{close?
         "Carbon is slate, oxygen is red and hydrogen is ivory. Click a bond to inspect its σ overlap.":
         "The gold wave turns inside the sample cell. The teal bar marks the analyzer’s transmission axis."}</p>
@@ -72,7 +74,6 @@ export default function StereoDemo() {
       <div className="opticsActions"><button onClick={()=>setAngle(rotation)}>Align for maximum</button>
         <button onClick={()=>setAngle(extinction)}>Cross for extinction</button></div>
       <div className="opticsReading"><span>Relative screen intensity</span><output>{Number(intensity.toFixed(2))}%</output></div>
-      <p>Maximum transmission occurs at {signedAngle(rotation)}. At {signedAngle(extinction)}, the analyzer is perpendicular to the emerging light and the ideal screen goes dark.</p>
       <details><summary>How would you measure optical rotation?</summary>
         <p>Find the darkest screen with a solvent blank. Insert the sample and turn the analyzer to find extinction again. The change in angle gives the sample’s rotation relative to the blank.</p>
         <p>Only a measurement establishes the observed rotation of a real sample. Record wavelength, temperature, solvent, concentration and cell length. A cis or trans label alone cannot give the sign or magnitude of a chiral sample’s rotation.</p>

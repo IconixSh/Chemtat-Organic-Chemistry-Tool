@@ -6,6 +6,21 @@ from molecule_builder import build, edit
 
 
 class BuilderGeometryTests(unittest.TestCase):
+    def test_search_import_preserves_history_and_bonds_at_selected_atoms(self):
+        base = [{"scaffold": "chain", "count": 3}]
+        ethanol = {"structure": "CCO"}
+        self.assertEqual(build({"actions": base + [ethanol]})["smiles"], "CCO")
+        for site, expected in ((None, 3), (2, 5)):
+            with self.subTest(site=site):
+                action = dict(ethanol, anchor=1, site=site, order=1)
+                mol, selected = edit(base + [action])
+                self.assertEqual(selected, expected)
+                self.assertIsNotNone(mol.GetBondBetweenAtoms(1, expected))
+                self.assertIsNone(mol.GetBondBetweenAtoms(0, expected))
+        with self.assertRaisesRegex(ValueError, "valence"):
+            edit(base + [dict(ethanol, anchor=1, order=3)])
+        self.assertEqual(build({"actions": base})["smiles"], "CCC")
+
     def test_scaffolds_and_positions(self):
         for shape,n,smiles in [("chain",1,"C"),("chain",8,"CCCCCCCC"),
                                ("ring",3,"C1CC1"),("ring",6,"C1CCCCC1"),("benzene",6,"c1ccccc1")]:

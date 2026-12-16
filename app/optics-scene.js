@@ -1,11 +1,11 @@
-import {elementColors} from "./element-colors";
+import {molecularKit,placeStick} from "./molecular-engine";
+import {benchSigns} from "./optics-labels";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
 
 import structures from "./menthol-geometry.json";
 import {sampleAngle,transmissionAmplitude} from "./polarimetry.mjs";
-import {createBenchLabels} from "./optics-labels";
 
 const V = (x,y,z) => new THREE.Vector3(x,y,z);
 const beamColor = 0xffce72;
@@ -25,26 +25,18 @@ function bond(group, start, end, material, radius=.075) {
 function mentholModel(){
   const molecule=new THREE.Group();
   const {symbols,bonds}=structures;
-  const sphere=new THREE.SphereGeometry(1,16,12);
-  const sticks=new THREE.CylinderGeometry(.065,.065,1,10);
-  const stick=new THREE.MeshPhongMaterial({color:0xa9b2ac});
-  const materials=Object.fromEntries(Object.entries(elementColors).map(([key,color])=>[key,new THREE.MeshPhongMaterial({color})]));
-  const atoms=symbols.map(symbol=>{
-    const atom=new THREE.Mesh(sphere,materials[symbol]);
-    atom.scale.setScalar(symbol==="H"?.22:.34);molecule.add(atom);return atom;
-  });
+  const kit=molecularKit(molecule,{lighting:false});
+  const atoms=symbols.map(kit.atom);
   const links=bonds.map((_,i)=>{
-    const mesh=new THREE.Mesh(sticks,stick);
-    mesh.userData.bond=i;molecule.add(mesh);return mesh;
+    const mesh=kit.mesh(kit.stick,0x60768c);
+    mesh.userData.bond=i;return mesh;
   });
   let positions;
   function select(id){
     positions=structures[id];
     atoms.forEach((atom,i)=>atom.position.fromArray(positions[i]));
     bonds.forEach(([a,b],i)=>{
-      const start=atoms[a].position,end=atoms[b].position,axis=end.clone().sub(start);
-      links[i].position.copy(start).lerp(end,.5);links[i].scale.y=axis.length();
-      links[i].quaternion.setFromUnitVectors(V(0,1,0),axis.normalize());
+      placeStick(links[i],atoms[a].position,atoms[b].position);
     });
   }
   select("neomenthol");
@@ -54,12 +46,11 @@ function mentholModel(){
 export function createOpticsScene(host,onBond) {
   let renderer;
   try {
-    renderer=new THREE.WebGLRenderer({antialias:true});
+    renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   } catch { renderer=new SVGRenderer(); }
   host.appendChild(renderer.domElement);
   const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(35,1,.025,120);
-  scene.background=new THREE.Color(getComputedStyle(host).getPropertyValue("--scene").trim());
   scene.add(new THREE.HemisphereLight(0xfff8e8,0x87a8b4,2.1));
   const key=new THREE.DirectionalLight(0xffefd3,2.3);
   key.position.set(-3,6,4); scene.add(key);
@@ -87,11 +78,12 @@ export function createOpticsScene(host,onBond) {
     }
     return group;
   }
-  const rail=box(0,-1.25,0,11.8,.18,1.45,base);
+  const rail=box(0,-1.25,0,11.8,.18,3.8,base);
+  const signs=benchSigns(host,rail.position.y+.09);
   for(const x of [-5,-3,-1,1,3,5]) box(x,-.94,0,.13,.61,.15,hardware);
-  const lamp=box(-5.16,0,0,.62,.98,1.06,base);
+  box(-5.16,0,0,.62,.98,1.06,base);
   box(-4.82,0,0,.06,.52,.55,glow);
-  const polarizer=filter(-3);
+  filter(-3);
   const analyzer=filter(3);
   const axisMark=new THREE.MeshBasicMaterial({color:0x77dacf});
   bond(analyzer,V(.08,-.98,0),V(.08,.98,0),axisMark,.046);
@@ -103,7 +95,7 @@ export function createOpticsScene(host,onBond) {
   const cell=new THREE.Mesh(new THREE.CylinderGeometry(.69,.69,2.36,40,1,true),
     new THREE.MeshBasicMaterial({color:0x9ddddd,transparent:true,opacity:.15,depthWrite:false,side:THREE.DoubleSide}));
   cell.rotation.z=Math.PI/2; bench.add(cell);
-  const screen=box(5,0,0,.12,2.05,1.96,new THREE.MeshPhongMaterial({color:0xb4beb8}));
+  box(5,0,0,.12,2.05,1.96,new THREE.MeshPhongMaterial({color:0xb4beb8}));
   const spotMaterial=new THREE.MeshBasicMaterial({color:beamColor,transparent:true,depthWrite:false});
   const spot=new THREE.Mesh(new THREE.CircleGeometry(.44,36),spotMaterial);
   spot.rotation.y=-Math.PI/2; spot.position.x=4.925; bench.add(spot);
@@ -124,17 +116,6 @@ export function createOpticsScene(host,onBond) {
 
   const {molecule,select,geometry}=mentholModel();
   molecule.scale.setScalar(.16); scene.add(molecule);
-  const labels=createBenchLabels(host,[
-    {name:"Light source",object:lamp,anchor:V(0,.49,0),top:true},
-    {name:"Polarizer",object:polarizer,anchor:V(0,.85,0),top:true},
-    {name:"Sample cell",object:bench,anchor:V(-.85,.67,0),top:true},
-    {name:"Analyzer",object:bench,anchor:V(3,1.08,0),top:true},
-    {name:"Screen",object:screen,anchor:V(0,1,0),top:true},
-    {name:"Light beam",object:bench,anchor:V(-4,0,0),top:false},
-    {name:"Sample molecule",object:molecule,anchor:V(0,0,0),top:false},
-    {name:"Analyzer axis",object:analyzer,anchor:V(.08,-.92,0),top:false},
-    {name:"Bench rail",object:rail,anchor:V(4.1,0,.72),top:false}
-  ]);
   let angle=0, rotation=sampleAngle("neomenthol"), close=false, running=false, phase=0, frame=0, previous=0;
   const surface=renderer.domElement;
   let press=null;
@@ -157,9 +138,8 @@ export function createOpticsScene(host,onBond) {
   }
   surface.addEventListener("pointerdown",down);surface.addEventListener("pointermove",move);
   surface.addEventListener("pointerup",release);
-  const render=()=>renderer.render(scene,camera);
-  function cameraChanged(){render();labels.update(camera);}
-  orbit.addEventListener("change",cameraChanged);
+  const render=()=>{renderer.render(scene,camera);signs.render(camera,close);};
+  orbit.addEventListener("change",render);
   function drawLight() {
     const amplitude=transmissionAmplitude(angle,rotation);
     analyzer.rotation.x=-angle*rad;
@@ -190,24 +170,23 @@ export function createOpticsScene(host,onBond) {
   }
   function fit() {
     orbit.target.set(0,0,0);
-    const distance=(close?2.3:12.8)/Math.min(1.35,camera.aspect);
-    camera.position.copy(close?V(.15,.13,1):V(-.34,.32,1)).normalize().multiplyScalar(distance*1.66);
-    orbit.update(); cameraChanged();
+    const distance=(close?2.3:12.8)/Math.min(close?1.35:1.55,camera.aspect);
+    camera.position.copy(close?V(.15,.13,1):V(-.12,.85,1)).normalize().multiplyScalar(distance*1.66);
+    orbit.update(); render();
   }
   const resize=new ResizeObserver(()=>{
     const {width,height}=host.getBoundingClientRect();
     if(!width||!height)return;
     camera.aspect=width/height; camera.updateProjectionMatrix();
-    renderer.setSize(width,height); fit();
+    renderer.setSize(width,height); signs.resize(width,height); fit();
   });
   resize.observe(host);
   return {
     geometry,
     sample(id){select(id);rotation=sampleAngle(id);drawLight();},
-    analyzer(value){angle=value;drawLight();labels.update(camera);},
+    analyzer(value){angle=value;drawLight();},
     focus(value){
-      close=value;bench.visible=!close;labels.show(!close);
-      scene.background.set(getComputedStyle(host).getPropertyValue(close?"--model-bg":"--scene").trim());
+      close=value;bench.visible=!close;
       fit();playback();
     },
     play(value){running=value;playback();},
@@ -219,11 +198,11 @@ export function createOpticsScene(host,onBond) {
     dispose(){
       surface.removeEventListener("pointerdown",down);surface.removeEventListener("pointermove",move);
       surface.removeEventListener("pointerup",release);
-      cancelAnimationFrame(frame);resize.disconnect();orbit.removeEventListener("change",cameraChanged);orbit.dispose();labels.dispose();
+      cancelAnimationFrame(frame);resize.disconnect();orbit.removeEventListener("change",render);orbit.dispose();
       const materials=new Set(), geometries=new Set();
       scene.traverse(obj=>{if(obj.geometry)geometries.add(obj.geometry);if(obj.material)materials.add(obj.material);});
       geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
-      renderer.dispose?.();renderer.domElement.remove();
+      signs.dispose();renderer.dispose?.();renderer.domElement.remove();
     }
   };
 }

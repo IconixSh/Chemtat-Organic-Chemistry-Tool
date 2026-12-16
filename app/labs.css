@@ -1,0 +1,308 @@
+/* Studio navigation, light editing surfaces and dark inspectors. */
+.studio {
+  --board-gap:14px;
+  --studio-edge:#425166;
+  --studio-type: "Segoe UI",Arial,sans-serif;
+  --studio-pad:clamp(12px,1.45vw,24px);
+}
+.studio :is(.labTitle,.workspaceTitle:has(.isomerChoices)) {gap:24px}
+.studio .labTitle span,.studio .isomerChoices a {
+  display:flex;align-items:center;gap:8px;color:#cbd8e6;text-decoration:none;
+  font:500 14px var(--studio-type);padding:12px 10px;border-bottom:2px solid transparent;border-radius:0
+}
+.studio .labTitle span,.studio .isomerChoices a:is(:hover,[aria-current=page]) {
+  background:#1b2532;border-color:var(--mint);color:var(--mint)
+}
+.studio .labTitle button {margin-left:auto;background:none;color:var(--mint);border:1px solid #45706e;padding:6px 12px;border-radius:5px;font-size:14px}
+.studio .labTitle button:hover {background:#1c4348}
+.studio .workModes,.studio .synthesisTabs,.studio .isomerChoices {scrollbar-width:none}
+.workspace.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab) {
+  margin:0;max-width:none;padding:var(--board-gap) var(--studio-pad);min-width:0;
+  font:15px/1.42 var(--studio-type);color:#deebf6
+}
+.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab) :is(h2,legend,h3) {
+  font:600 19px/1.3 var(--studio-type);letter-spacing:-.015em;color:inherit
+}
+.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab) :is(button,select,input:not([type=checkbox],[type=range])) {
+  border-radius:5px;font-family:var(--studio-type);font-size:14px
+}
+.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab) button.primary {
+  background:#0a766c;color:white;border:1px solid transparent;padding:9px 14px
+}
+.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab) button.primary:hover:enabled {background:#085f59}
+.studio :is(.builder,.moleculeSearch,.isomerWorkspace)>.resultHeader {color:white;margin:0 0 12px}
+.studio :is(.builder,.moleculeSearch,.isomerWorkspace)>.resultHeader>button,
+.studio .predictorGrid button.newPrediction,.studio .mechanismView>.timeline button {
+  background:var(--mint);color:#0f292c;font-weight:600;border:0;padding:8px 14px
+}
+.studio :is(.builder,.moleculeSearch,.isomerWorkspace)>.resultHeader>button:hover,
+.studio .predictorGrid button.newPrediction:hover,.studio .mechanismView>.timeline button:hover {background:#a9f7ec;color:#0f292c}
+.studio :is(.builderControls,.predictorConditions,.isomerWorkspace>form,.chemicalFields,.isomerReference) {
+  color:#18283b;background:#f3f6fa;border-radius:9px;padding:18px;
+  --surface:white;--rule:#c7d1dc;--ink:#18283b;--highlight:#0a766c
+}
+.studio :is(.builderControls,.predictorConditions,.isomerWorkspace,.moleculeSearch) label {font-size:14px;text-transform:none}
+.studio :is(.builderControls,.predictorConditions,.isomerWorkspace,.moleculeSearch) :is(select,input:not([type]),input[type=search]) {min-width:0;max-width:100%}
+.studio :is(.builderLayout,.opticsLab,.stereoResult,.moleculeSearch .chemicalPreview) {
+  grid-template-columns:minmax(0,1fr) clamp(360px,30vw,475px);gap:var(--board-gap);align-items:start
+}
+.studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) {
+  --ink:#ecf3fa;--mute:#bdd0e2;--accent:#6ae5d5;--highlight:#6ae5d5;--wash:#344255;--rule:#516077;--on-accent:#103632;
+  color:var(--ink);background:var(--dock);padding:18px;border:0;border-radius:9px;overflow-wrap:anywhere
+}
+.studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) :is(summary,a) {color:var(--mint)}
+.studio :is(.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) button:not([aria-pressed=true]) {background:#344255;border-color:var(--studio-edge);color:#f0f6ff}
+.studio :is(.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) button:hover {border-color:var(--mint)}
+.studio :is(.stereoResult>div,.opticsControls,.reactionAnalysis,.builderControls,.chemicalPreview>div:last-child) {scrollbar-width:thin;scrollbar-color:#71849a transparent}
+.studio :is(.stereoResult>div,.opticsControls,.reactionAnalysis) p {line-height:1.5}
+.studio .stereoResult .routeStructures,.studio .stereoResult .routeStructures figcaption {color:#1b2d3c;background:white;border-radius:6px}
+.studio .stereoResult .routeStructures {padding:10px;margin-top:10px}
+.studio .reactionAnalysis .teachingPoint {background:#f3faf9;color:#15394b;--ink:#15394b;padding:12px;border-radius:6px}
+.studio .reactionAnalysis .percentButton {color:var(--ink)}
+.studio .reactionAnalysis button.closeReason {
+  float:right;margin:-4px -4px 0 6px;padding:0;width:28px;height:28px;
+  background:transparent;color:inherit;border:0;border-radius:50%;font:22px/1 sans-serif
+}
+.studio .reactionAnalysis button.closeReason:is(:hover,:focus-visible) {background:#15394b18}
+.studio .reactionAnalysis .scoreHint {font-size:17px;font-weight:600;line-height:1.4;margin-top:10px}
+.studio .reactionAnalysis .percentButton:hover {background:#375263}
+
+/* Model tools live outside the pointer-sensitive canvas. */
+.modelBoard {display:grid;grid-template-columns:46px minmax(0,1fr);grid-template-areas:"rail paper";gap:10px;min-width:0}
+.modelPaper {grid-area:paper;min-width:0;display:grid;align-items:center;background:white;border-radius:8px;overflow:hidden}
+.studio .predictorGrid .scheme,
+.cameraStage .cameraCanvas,.orbitalViewport .orbitalCanvas {
+  background-color:white;background-image:linear-gradient(#e5edf4 1px,transparent 1px),linear-gradient(90deg,#e5edf4 1px,transparent 1px);background-size:24px 24px
+}
+.cameraCanvas>svg,.orbitalCanvas>svg {background-color:transparent!important}
+.orbitalViewport .orbitalCanvas {cursor:grab;user-select:none;touch-action:none}
+.orbitalCanvas>:is(canvas,svg) {pointer-events:none}
+.orbitalViewport .orbitalCanvas:active {cursor:grabbing}
+.studio .modelPaper>svg {width:100%;display:block;margin:0;background:transparent;transform:scale(var(--magnification));transform-origin:center}
+.studio .modelBoard[data-labels=false] .modelPaper g>text:not(.transferLabel) {visibility:hidden}
+.studio .modelBoard[data-labels=false] .orbitalAtomTag {display:none}
+.studio .modelBoard[data-grid=false] .orbitalCanvas {background-image:none}
+.studio .modelBoard .railZoom {writing-mode:vertical-lr;direction:rtl;width:24px;height:clamp(65px,12dvh,130px);min-width:0;padding:0;margin:0;accent-color:var(--mint);cursor:pointer}
+.studio .modelBoard .noOrbitals {color:#243856;padding:20px;text-align:center}
+.studio .modelBoard .orbitalView {border:none;min-height:clamp(330px,100dvh - 298px,878px)}
+.studio .modelBoard .orbitalView>label {padding:0}
+.studio .modelBoard .orbitalViewport {flex:1;min-height:215px}
+.studio .modelBoard .orbitalCanvas {position:absolute;inset:0;height:100%}
+@media(max-width:900px){
+  .studio .modelBoard .railZoom {writing-mode:horizontal-tb;direction:ltr;width:70px;height:24px}
+  .studio .modelBoard .orbitalView {min-height:360px}
+}
+.studio :is(.modelBoard,.opticsZoom) .studioTool {
+  display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid transparent;
+  background:var(--dock);color:white;border-radius:5px
+}
+.studio :is(.modelBoard,.opticsZoom) .studioTool:is(:hover:enabled,[aria-pressed=true]) {background:#204649;color:var(--mint);border-color:#39887f}
+.studio .studioTool:disabled {opacity:.42}
+.studio .builder .drawingArea,.studio .moleculeSearch .chemicalPreview>div:has(.builderModel) {background:none;display:block;padding:0;min-width:0}
+.studio .builder .builderModel,.studio .moleculeSearch .builderModel {height:clamp(275px,100dvh - 356px,820px)}
+.studio .moleculeSearch .builderModel {height:clamp(290px,100dvh - 295px,850px)}
+.studio .drawingArea>p,.studio .moleculeSearch .modelBoard+p {font-size:14px;margin:8px 0;color:#c3d3e6}
+.studio .drawingArea>small {color:#c3d3e6;display:block;text-align:left;margin:6px 0}
+.studio .builderControls legend {margin:0 0 12px}
+.studio .builderControls .editorFields {gap:9px}
+.studio .builderControls .sendMolecule {padding-top:13px;margin-top:14px;border-top:1px solid #c6d1dc;gap:10px;grid-template-columns:minmax(0,1fr)}
+.studio .sendMolecule button,.studio .inlineAttach button {color:white;border:0;background:#08796f}
+.studio .builderControls>p {background:#e1f1ef;border-radius:6px;padding:11px;overflow-wrap:anywhere;margin-top:14px;display:grid;gap:4px}
+.studio .builderControls>p[role=alert] {background:#fce7de;color:#8e2f12}
+.studio .builderControls .fragmentSearch {margin:18px 0 12px}
+.studio .builder .resultHeader>span {color:#c7d9eb;font-size:14px}
+.studio .builder .builtStructure {background:white;mix-blend-mode:normal;border-radius:6px}
+/* Search and compare */
+.studio .moleculeSearch .chemicalFields {display:flex;gap:15px;margin-bottom:14px}
+.studio .moleculeSearch .chemicalFields select {min-height:39px}
+.studio .libraryFilter {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.studio .libraryFilter button,.studio .categoryChoices button,.studio .isomerPages button,.studio .tautomerExample button {
+  color:#f3f6fa;background:var(--dock);border:1px solid var(--studio-edge);padding:8px 12px
+}
+.studio :is(.libraryFilter,.categoryChoices,.isomerPages,.tautomerExample) button:is([aria-pressed=true],:hover:enabled) {background:#204649;border-color:#39887f;color:var(--mint)}
+.studio .libraryFilter output {margin-left:auto;color:#b8c9d9;font-size:14px}
+.studio .moleculeSearch .chemicalResults {padding:0;gap:7px;max-height:calc(100dvh - 330px);min-height:120px;scrollbar-width:thin}
+.studio .moleculeSearch .chemicalResults button {
+  background:var(--dock);color:#eef4fc;border:1px solid var(--rim);padding:11px 13px;flex-wrap:wrap;font-weight:600
+}
+.studio .moleculeSearch .chemicalResults button:is(:hover,[aria-pressed=true]) {background:#204649;border-color:#39887f}
+.studio .moleculeSearch .chemicalResults button small {color:#9cdbd4;font-size:12px;font-weight:400;white-space:normal}
+.studio .moleculeSearch .libraryCredit {color:#b7c9dc;margin:12px 0}
+.studio .moleculeSearch .libraryCredit a {color:var(--mint)}
+.studio .moleculeSearch .chemicalPreview {background:none;padding:0}
+.studio .moleculeSearch .chemicalPreview>div:only-child {grid-column:1/-1}
+.studio .moleculeSearch .chemicalPreview small {font-size:14px;line-height:1.55;margin:10px 0;color:#c6d6e5}
+.studio .moleculeSearch .chemicalPreview p {margin:0 0 14px}
+.studio .isomerWorkspace>form {padding:20px}
+.studio .isomerWorkspace>form h3 {margin:18px 0 12px}
+.studio .isomerWorkspace .pairedInputs{
+  position:relative;--connector:clamp(42px,6vw,96px);gap:var(--connector);
+  grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;margin-bottom:14px
+}
+.pairedInputs .moleculeField{margin:12px 0 0}
+.pairedInputs .moleculeFieldControl>input{height:44px}
+.pairedInputs .moleculeField:first-child .moleculeFieldControl::after{
+  content:"";position:absolute;left:calc(100% + var(--connector)/2);height:100%;
+  top:0;border-left:2px dotted #788aaf;pointer-events:none
+}
+.studio .isomerWorkspace .exampleChoices{display:block;list-style:none;padding:0;margin:0}
+.exampleChoices li{border-top:1px solid #ced7e7}
+.studio .isomerWorkspace .exampleChoices button{
+  display:grid;width:100%;grid-template-columns:minmax(165px,20%) 1fr minmax(190px,26%);
+  align-items:center;gap:18px;padding:6px 12px;border:0;border-radius:0;background:transparent;
+  text-align:left;white-space:normal;color:#263a56;line-height:1.4
+}
+.exampleChoices strong{display:block;font-size:17px}
+.exampleChoices small{display:block;font-size:14px;color:#465b77;margin-top:3px}
+.stereoSketches{display:flex;align-items:center;height:clamp(68px,10dvh,98px);justify-content:center}
+.stereoSketches>*{width:50%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.studio .isomerWorkspace .exampleChoices button:is(:hover,:focus-visible){background:#e9eeff}
+.studio .isomerExample:hover{border-color:#0e887e;background:#f0fffa}
+@media(max-width:820px){
+  .workspace.studio .isomerWorkspace .pairedInputs{grid-template-columns:minmax(0,1fr);gap:16px}
+  .pairedInputs .moleculeField:first-child .moleculeFieldControl::after{
+    top:calc(100% + 4px);left:max(50%,156px);width:0;height:44px;border:0;border-left:2px dotted #788aaf
+  }
+  .studio .isomerWorkspace .exampleChoices button{grid-template-columns:1fr 38%;gap:6px;padding:10px 4px}
+  .exampleMeaning{grid-column:1/-1;grid-row:2}
+  .stereoSketches{height:60px}
+}
+.studio .isomerWorkspace>small,.studio .tautomerExample,.studio .isomerCounting {color:#c4d2e0}
+.studio .structuralLab .isomerEntry {margin:0}
+.studio .isomerExamples {margin-top:16px}
+.studio .isomerExample {color:#142c43;border:0;padding:18px}
+.studio .isomerExample strong,.studio .isomerReference h3 {font:600 17px var(--studio-type)}
+.studio .examplePair img {height:clamp(70px,14dvh,148px)}
+.studio .isomerStructure {color:#1d3348;padding:12px}
+.studio .isomerComparison {gap:16px}
+.studio .stereoResult>figure {grid-row:1;grid-column:1;min-width:0;background:none;padding:0}
+.studio .stereoResult>figure figcaption {font-size:14px;margin-bottom:10px;color:#c5d6e4}
+.studio .stereoResult .modelPaper svg {height:clamp(250px,100dvh - 360px,700px)}
+.studio .stereoResult>figure label {color:white;margin:12px 12px 4px 0}
+.studio .stereoResult>figure p {color:#c7d7e7;font-size:14px}
+.studio .stereoResult>figure input {accent-color:var(--mint)}
+.studio .stereoResult>figure button {background:var(--mint);color:#092e30;border:none}
+.studio .isomerWorkspace>[role=alert],.studio .moleculeSearch>[role=alert] {background:#ffebe0;color:#723026;padding:12px;border-radius:6px}
+.studio .isomerWorkspace>.resultHeader+div:not(.stereoResult,.isomerComparison) {color:#e5f2ff}
+
+/* Optical bench and reaction predictor */
+.studio .opticsStage h2 {margin-bottom:12px}
+.studio .opticsViewport {border-radius:9px 9px 0 0;overflow:hidden}
+.studio .opticsStage .opticsScene {height:clamp(265px,100dvh - 405px,740px)}
+.studio .opticsZoom {left:10px;top:10px;right:auto;bottom:auto;flex-direction:column;gap:5px}
+.studio .opticsStage .analyzerDial {background:var(--dock);border:0;border-radius:0 0 9px 9px}
+.studio .opticsControls legend {margin-bottom:10px}
+.studio .opticsControls button[aria-pressed=true] {color:#122f30;background:var(--mint)}
+.studio .opticsControls label,.studio .opticsReading output {color:var(--mint)}
+.studio .opticsLegend,.studio .opticsStage .opticsActions small {color:#c2d4e4;font-size:14px}
+.studio .predictorGrid {gap:12px;grid-template-columns:minmax(0,1fr) clamp(330px,30vw,460px);grid-template-areas:"viewer conditions" "viewer analysis"}
+.studio .predictorGrid>.analysis {color:#eaf4fe;background:none}
+.studio .predictorConditions {grid-row:1/3}
+.studio .predictorConditions form {gap:14px 10px}
+.studio .predictorConditions .workspaceLibrary {border-top:1px solid var(--line);padding-top:12px}
+.studio .predictorGrid .scheme {border-radius:9px;color:#18283b;min-height:clamp(290px,100dvh - 242px,720px);overflow-wrap:anywhere}
+.studio .predictorGrid .schemeNote,.studio .mechanismView>small {font:14px/1.45 var(--studio-type);color:#bacde0}
+.studio .predictorGrid .pathwayPicker,.studio .mechanismView>.mechanismTools .checks label {color:#e1edf7}
+.studio .predictorGrid .mechanismView>.timeline {background:var(--dock);border-radius:6px;padding:9px;margin-top:8px}
+.studio .mechanismView>.timeline input,.studio .mechanismView>.mechanismTools input {accent-color:var(--mint)}
+.studio .predictorGrid .mechanismView>footer,.studio .predictorGrid .mechanismView>footer a {color:#bcd5eb}
+.studio .predictorGrid .mechanismView>.pair,.studio .predictorGrid .mechanismView>.productComparison {background:white;color:#1a334c;padding:16px;border-radius:8px}
+.studio .predictorGrid .mechanismView>.teachingPoint {border-radius:6px;padding:12px}
+.studio .predictorGrid .mechanismCanvas .space {background:transparent;margin:0;height:clamp(248px,100dvh - 435px,690px)}
+.studio .predictorGrid .mechanismView>.mechanismTools {color:#e5eff7}
+.studio .predictorGrid .reactionAnalysis {padding:16px}
+.mechanismCanvas .modelPaper {position:relative}
+.studio .orbitalView {min-width:0;display:flex;flex-direction:column;gap:7px;background:white;color:#15394b;padding:10px;border-radius:9px}
+.studio .orbitalView label {color:#15394b}
+.orbitalView .orbitalCanvas .orbitalAtomTag {transform:translate(-50%,15px);font-weight:600;font-size:12px}
+.orbitalView .orbitalCanvas .pairMarker {transform:translate(-50%,-50%);background:#103948;color:white;border-radius:50px;min-width:22px;text-align:center;line-height:22px;padding:0 5px;box-shadow:0 0 0 2px white,0 0 0 4px #0d9488}
+.orbitalView>label {display:flex;align-items:center;gap:10px;margin:0;padding-right:50px;text-transform:none}
+.orbitalView>label select {margin:0;min-width:0;flex:1}
+.orbitalView .orbitalCanvas {height:clamp(215px,100dvh - 552px,580px);border-radius:9px}
+.orbitalView .orbitalLayers {padding:0;border:0}
+.orbitalView .orbitalLayers label {display:flex;align-items:center;gap:5px}
+.orbitalView .overlapComparison {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:5px}
+.orbitalView .overlapComparison>div {background:#e7f4f2;color:#15394b;border-radius:6px;padding:6px;font-size:13px;grid-template-columns:auto minmax(30px,1fr) auto}
+.orbitalView .overlapComparison>small {grid-column:1/-1}
+.orbitalView .overlapComparison>div:is(:hover,:focus-within) {background:#cdf1eb}
+.studio .orbitalView .overlapComparison button {background:transparent;color:#10485a;border:0;box-shadow:none;padding:0;text-align:left;font:inherit;white-space:normal;min-height:0}
+.orbitalView .overlapComparison button:is(:hover,:focus-visible) {text-decoration:underline}
+.orbitalView .orbitalViewport .opticsZoom {top:10px}
+.orbitalView .orbitalViewport .allOrbitals {position:absolute;top:10px;right:10px;padding:6px 10px;font-size:13px}
+.orbitalView .overlapState {margin:0}
+.cinemaLayout>.orbitalView,.cinemaLayout .orbitalViewport {flex:1}
+.cinemaLayout .orbitalViewport {min-height:200px}
+.cinemaLayout .orbitalCanvas {position:absolute;inset:0;height:100%}
+.mechanismCanvas:has(.orbitalView) .viewerFullscreen {top:0}
+.canvasNote {
+  position:absolute;z-index:6;pointer-events:none;visibility:hidden;
+  width:max-content;max-width:min(258px,calc(100% - 12px));overflow-wrap:anywhere;
+  background:#142634;color:#f5fbff;border:1px solid #39576a;border-left:3px solid #61dfc5;
+  box-shadow:0 4px 14px #10293d30;border-radius:8px;padding:9px 12px;
+  text-align:left;font:400 14px/1.38 "Segoe UI",sans-serif
+}
+.canvasNote strong {display:block;font-weight:650;color:#8bf3dd;margin-bottom:3px}
+.canvasNote[data-tone=blocked] {border-left-color:#ff9786}
+.canvasNote[data-tone=blocked] strong {color:#ffb4a6}
+@media(max-width:600px),(max-height:550px){
+  .canvasNote {padding:6px 9px;font-size:13px;line-height:1.28}
+}
+/* Keep longer, interactive explanations in the reading flow near their controls. */
+.workspace :is(.reactionAnalysis,.mechanismView,.cinema) .teachingPoint,
+.workspace .stereoResult p[role=status],.workspace .stageNotes .highlightStatus,
+.workspace .stageNotes details.reagentReason[open],.workspace .builderControls [role=alert] {
+  font:400 16px/1.45 var(--studio-type);border-radius:8px;padding:12px 14px;
+  scroll-margin:10px
+}
+.workspace .stageNotes details.reagentReason[open],.workspace .stageNotes .highlightStatus,
+.workspace .stereoResult p[role=status] {
+  background:#183d43;color:#f4fffd;border-left:3px solid var(--mint);margin-block:10px
+}
+.workspace .stageNotes details.reagentReason[open] p {color:inherit;margin-bottom:0}
+.workspace :is(.isomerCounting,.opticsControls,.stereoResult,.stageNotes,.reactionAnalysis) details[open]>summary {
+  font-size:16px;font-weight:600;margin-bottom:8px
+}
+.workspace :is(.isomerCounting,.opticsControls,.stereoResult,.stageNotes,.reactionAnalysis) details[open] :is(p,li),
+.workspace .bondInspector>p,.workspace .isomerReference p {
+  font-size:16px;line-height:1.45
+}
+.workspace .lineCompound .compoundHover {font-size:14px;padding:6px 8px}
+@media(prefers-reduced-motion:no-preference){
+  .workspace :is(.teachingPoint,.highlightStatus,.stereoResult p[role=status],.stageNotes details[open],.opticsControls details[open]) {
+    animation:explanationIn .2s ease-out
+  }
+  @keyframes explanationIn {from{opacity:.5;transform:translateY(3px)}}
+}
+.mechanismLegend {
+  position:absolute;top:8px;left:8px;pointer-events:none;user-select:none;
+  display:grid;gap:4px;padding:7px 9px;border:1px solid #d9e3ec;border-radius:7px;
+  background:rgb(255 255 255 / .88);color:#23374b;font:500 12px/1.25 "Segoe UI",sans-serif
+}
+.mechanismLegend span {display:flex;align-items:center;gap:7px}
+@media(max-width:600px){
+  .mechanismLegend {top:4px;left:4px;font-size:10px;gap:2px;padding:4px}
+  .mechanismLegend svg {width:19px}
+}
+@media(min-width:901px) {
+  .studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) {max-height:calc(100dvh - 185px);overflow:auto}
+  .studio .opticsControls {max-height:calc(100dvh - 126px)}
+}
+@media(max-width:900px){
+  .studio :is(.builderLayout,.stereoResult,.opticsLab,.moleculeSearch .chemicalPreview,.predictorGrid) {grid-template-columns:minmax(0,1fr)}
+  .studio .predictorGrid {grid-template-areas:"conditions" "viewer" "analysis";grid-template-rows:auto}
+  .studio .predictorConditions {grid-row:auto}
+  .studio .predictorGrid .scheme {min-height:230px}
+  .studio .builder .builderModel,.studio .moleculeSearch .builderModel,.studio .stereoResult .modelPaper svg {height:clamp(225px,39dvh,440px)}
+  .studio :is(.labTitle,.workspaceTitle:has(.isomerChoices)) {gap:6px}
+  .studio .workspaceTitle .isomerChoices {flex-wrap:nowrap;overflow:auto;white-space:nowrap}
+  .studio .labTitle span,.studio .isomerChoices a {font-size:13px;padding:6px 5px}
+  .studio .modelBoard {grid-template-columns:minmax(0,1fr);grid-template-areas:"rail" "paper";gap:5px}
+  .studio .modelBoard .studioRail {margin:0}
+  .studio .opticsStage .opticsScene {height:40dvh}
+}
+@media(max-width:540px){
+  .studio .mechanismCanvas .viewerFullscreen {top:50px}
+  .studio .builderControls,.studio .predictorConditions,.studio .isomerWorkspace>form {padding:12px}
+  .studio .labTitle button {font-size:13px}
+  .studio .moleculeSearch .chemicalFields {padding:12px}
+}

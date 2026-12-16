@@ -5,6 +5,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from rdkit import Chem
+from rdkit.Chem import Descriptors, rdMolDescriptors
 from rdkit.Chem.Draw import rdMolDraw2D
 from chemistry import aromatic_strokes, has_benzene_ring, model
 from local_naming import verified_names
@@ -224,7 +225,8 @@ def build(data):
     except (RuntimeError, ValueError):
         # Keep valid graphs editable even if conformer generation fails.
         pass
-    return dict(smiles=smiles, selected=selected, atoms=atoms, geometry=geometry, hasBenzene=has_benzene_ring(mol),
+    return dict(smiles=smiles, formula=rdMolDescriptors.CalcMolFormula(mol), molarMass=Descriptors.MolWt(mol),
+                selected=selected, atoms=atoms, geometry=geometry, hasBenzene=has_benzene_ring(mol),
                 image="data:image/svg+xml;base64," + svg)
 
 

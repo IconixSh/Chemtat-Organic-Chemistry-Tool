@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 from rdkit import Chem, DataStructs
 from rdkit.Chem import rdFingerprintGenerator
-from chemical_library import ORD, fetch, structures
 from route_planner import resolve
 from web_predict import drawing
 
@@ -16,29 +15,6 @@ def step(inputs, product, label, title, detail):
     return dict(inputSmiles=inputs, product=product, name=product, evidence=label,
                 title=title, reagent=detail, structures=[drawing(Chem.MolFromSmiles(s)) for s in inputs],
                 image=drawing(Chem.MolFromSmiles(product)))
-
-
-def reported(target,start):
-    def exists(path,where):
-        return dict(op="exists",path=path,where=where)
-    def same(smiles):
-        return dict(op="same_compound",path="smiles",smiles=smiles)
-    query=exists("outcomes",exists("products",same(target)))
-    required=start if isinstance(start,list) else ([start] if start else [])
-    if required:
-        clauses=[exists("inputs",exists("components",dict(op="and",clauses=[
-            same(s),dict(op="eq",path="reaction_role",value={"literal":"REACTANT"})]))) for s in required]
-        query=dict(op="and",clauses=[query,*clauses])
-    ids=fetch(ORD+"/api/search",{"query":{"where":query,"limit":5}})["reaction_ids"]
-    for rid in ids:
-        blocks=fetch(ORD+"/api/reactions/"+rid)["molblocks"]
-        products=structures(p["molblock"] for o in blocks["outcomes"] for p in o["products"])
-        inputs=structures(b for values in blocks["inputs"].values() for b in values)
-        if target not in products or not inputs or target in inputs or not set(required)<=set(inputs):
-            continue
-        result=step(inputs,target,"Reported","Product recorded in ORD","Inputs include all identified components. The target may be a secondary product.")
-        result["ordUrl"]=ORD+"/reactions/"+rid
-        return result
 
 
 def order_tree(node,start):
@@ -80,12 +56,6 @@ def plan(data):
     depth=data.get("depth",4)
     if type(depth)!=int or not 1<=depth<=6:raise ValueError("Choose one to six steps.")
     if start==target:return dict(steps=[],message="Starting material already matches the target.")
-    try:
-        record=reported(target,start)
-        if record:return dict(steps=[record],message="Exact product found in ORD.")
-        note="No exact preparation matched in the bounded ORD search."
-    except (OSError,ValueError,KeyError):
-        note="ORD lookup unavailable. Reported coverage is unknown."
     cache=Path.home()/".cache"
     default_config=cache/"pathway-retro/config.yml"
     if not default_config.is_file():
@@ -94,7 +64,7 @@ def plan(data):
     default=Path.home()/"miniforge3/envs/pathway-retro/python.exe"
     import sys
     python=os.environ.get("AIZYNTH_PYTHON",str(default) if default.exists() else sys.executable)
-    if not config.is_file():return dict(steps=[],message=note+" Configure the AiZynthFinder models and stock to enable prediction.")
+    if not config.is_file():return dict(steps=[],message="Configure the AiZynthFinder models and stock to enable prediction.")
     try:
         env=os.environ.copy()
         if os.name=="nt":
@@ -105,25 +75,20 @@ def plan(data):
         if proc.returncode:raise RuntimeError()
         trees=json.loads(proc.stdout.strip().splitlines()[-1])
     except (OSError,RuntimeError,ValueError,IndexError,subprocess.TimeoutExpired):
-        return dict(steps=[],message=note+" AiZynthFinder failed to finish. Check its environment and model configuration.")
+        return dict(steps=[],message="AiZynthFinder failed to finish. Check its environment and model configuration.")
     for tree in trees:
         sequence=order_tree(tree,start)
         if not sequence or len(sequence)>depth:continue
         def classify(edge):
             inputs,product=edge
-            try:
-                record=reported(product,inputs)
-                if record:return record
-            except (OSError,KeyError,ValueError):
-                pass
             label=evidence(inputs,product)
             row=step(inputs,product,label,"AiZynthFinder disconnection","Reaction conditions require review.")
             if label!="Predicted":row["precedent"]="https://doi.org/10.15227/orgsyn.005.0033"
             return row
         with ThreadPoolExecutor(max_workers=3) as pool:
             steps=list(pool.map(classify,sequence))
-        return dict(steps=steps,message=note+" AiZynthFinder proposed the following sequence.")
-    return dict(steps=[],message=note+" No complete AiZynthFinder route met the starting-material and step constraints.")
+        return dict(steps=steps,message="AiZynthFinder proposed the following sequence.")
+    return dict(steps=[],message="No complete AiZynthFinder route met the starting-material and step constraints.")
 
 
 if __name__=="__main__":

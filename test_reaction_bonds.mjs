@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bondFrame,pairKey,reactionBonds} from "./app/reaction-bonds.mjs";
+import {bondFrame,chargeSigns,pairKey,reactionBonds} from "./app/reaction-bonds.mjs";
+
+test("charge signs follow the reacting atoms and distinguish partial bonds",()=>{
+  const sites={"leaving group":1,nucleophile:2};
+  const initial=["C","Br","O-"];
+  const signs=(labels,partial=[])=>chargeSigns([labels,[],[],partial],sites,initial);
+  assert.deepEqual(signs(initial),["","","−"]);
+  assert.deepEqual(signs(initial,[[0,1,.5],[2,0,.5]]),["","δ−","δ−"]);
+  assert.deepEqual(signs(["C+","Br-","O-"]),["+","−","−"]);
+  assert.deepEqual(signs(["C","Br-","O"]),["","−",""]);
+  assert.deepEqual(signs(["C","Br-","N+"]),["","−","+"]);
+});
 
 test("trajectory pairs retain their identity as sigma and pi overlaps change",()=>{
   const atoms=["C","C","Br","C","N","O-"];
