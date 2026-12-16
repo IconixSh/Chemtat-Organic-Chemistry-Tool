@@ -257,10 +257,13 @@
   font:400 16px/1.45 var(--studio-type);border-radius:8px;padding:12px 14px;
   scroll-margin:10px
 }
-.workspace .stageNotes details.reagentReason[open],.workspace .stageNotes .highlightStatus,
-.workspace .stereoResult p[role=status] {
+.workspace .stageNotes .highlightStatus,.workspace .stereoResult p[role=status] {
   background:#183d43;color:#f4fffd;border-left:3px solid var(--mint);margin-block:10px
 }
+.workspace .stageNotes details.reagentReason[open] {
+  background:#edf3ff;color:#172b49;border-left:3px solid #3454ce;margin-block:10px
+}
+.workspace .stageNotes details.reagentReason[open] :is(summary,strong,a) {color:#183994}
 .workspace .stageNotes details.reagentReason[open] p {color:inherit;margin-bottom:0}
 .workspace :is(.isomerCounting,.opticsControls,.stereoResult,.stageNotes,.reactionAnalysis) details[open]>summary {
   font-size:16px;font-weight:600;margin-bottom:8px

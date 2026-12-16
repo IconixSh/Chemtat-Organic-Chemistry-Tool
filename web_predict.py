@@ -109,6 +109,78 @@ def nucleophilicity(donor, idx, solvent):
                      f"{solvent} is polar aprotic, so it does not trap the ion in a shell of hydrogen bonds."))
 
 
+def reagent_assessment(donor, idx, solvent):
+    """Keep proton affinity separate from the rate of attack on carbon."""
+    result = nucleophilicity(donor, idx, solvent)
+    site = donor.GetAtomWithIdx(idx)
+    element = site.GetSymbol()
+    negative = site.GetFormalCharge() < 0
+    neighbours = list(site.GetNeighbors())
+    strong = (negative and element == "O"
+              and all(n.GetHybridization() == Chem.HybridizationType.SP3 for n in neighbours))
+    bulky = strong and any(n.GetDegree() == 4 for n in neighbours)
+    level = "weak"
+    if strong:
+        level = "strong"
+        reason = "Oxygen carries a concentrated negative charge and readily accepts a proton."
+        if bulky:
+            reason += " Bulky groups block attack on carbon, but a small, exposed hydrogen is easier to reach."
+        if neighbours and solvent == "Water":
+            reason += " In water this alkoxide can take a proton from water, producing hydroxide. The original reagent may not persist."
+        elif neighbours and SOLVENTS[solvent]["type"] == "polar_protic":
+            reason += " Proton exchange with the alcohol solvent can change which alkoxide is present."
+        elif SOLVENTS[solvent]["eps"] < 10:
+            reason += f" In {solvent}, poor solubility or ion pairing may limit its availability."
+    elif element == "O":
+        reason = ("The negative charge is spread over several atoms, reducing the tendency to take a proton."
+                  if negative else "Neutral oxygen holds its electrons tightly. It can remove a proton next to a carbocation, where a double bond can form easily.")
+    elif element == "N":
+        if any(n.GetIsAromatic() for n in neighbours):
+            reason = "The nitrogen lone pair is shared with the ring, so it is less available to accept a proton."
+        else:
+            level = "moderate"
+            reason = "Nitrogen can accept a proton, but ordinary amines and ammonia are generally weaker bases than alkoxides."
+    elif element == "S":
+        reason = "Sulfur spreads its electrons over a large volume. It can attack carbon more readily than its basicity suggests."
+    elif element == "C":
+        level = "moderate"
+        reason = "Cyanide readily attacks carbon but is a weaker base than hydroxide."
+    else:
+        reason = "This halide is the conjugate base of a strong acid. It has little tendency to take a proton, even when it attacks carbon readily."
+    if bulky:
+        effect = "E2 is favoured over SN2 if a neighbouring hydrogen can line up opposite the leaving group."
+    elif strong:
+        effect = "E2 competes strongly at crowded carbons. At an accessible primary carbon, SN2 often wins."
+    elif result["level"] == "strong":
+        effect = "SN2 is favoured at accessible carbons. This reagent is usually too weak a base for E2."
+    else:
+        effect = "E1 needs the leaving group to depart first. A stable carbocation and heat favour elimination over competing SN1 capture. A weak base alone cannot cause ionisation."
+    result["base"] = dict(level=level, reason=reason, bulky=bulky, effect=effect)
+    return result
+
+
+def elimination_weights(rates, base, solvent, temperature, can_deprotonate):
+    """Relative teaching weights on the existing 100-point substitution scale, not yields."""
+    weights = {}
+    hot = temperature == "High"
+    strong = base["level"] == "strong"
+    if strong:
+        # Steric crowding impedes backside attack more than proton abstraction.
+        favoured = base["bulky"] or rates["site"] in ("secondary", "tertiary") or rates["branched"]
+        weight = 150 if favoured else 20
+        if hot:
+            weight *= 2
+        elif temperature == "Low":
+            weight *= 0.5
+        weights["E2"] = weight
+    if rates["sn1"] and can_deprotonate:
+        if hot:
+            weights["E1"] = 15 if strong else (120 if SOLVENTS[solvent]["type"] == "polar_protic" else 45)
+        elif not strong and temperature == "Normal" and SOLVENTS[solvent]["type"] == "polar_protic":
+            weights["E1"] = 25
+    return weights
+
+
 def common_substrates():
     """Preload short-chain haloalkanes without invoking OPSIN for each keystroke."""
     for size, alkane in enumerate(("methane", "ethane", "propane", "butane", "pentane"), 1):
@@ -128,7 +200,7 @@ def scheme_drawings(data):
         if solvent:
             try:
                 resolved = resolve_donor(data["nucleophile"], data.get("nucleophileSmiles"))
-                images["assessment"] = nucleophilicity(*resolved, solvent)
+                images["assessment"] = reagent_assessment(*resolved, solvent)
             except ValueError:
                 pass  # Incomplete or unsupported input while typing.
     if data.get("catalog"):
@@ -155,7 +227,7 @@ def scheme_drawings(data):
     return images
 
 
-def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
+def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles, base, temp):
     site = rates["site"]
     sol = SOLVENTS[solvent]
     if family in ("SN1", "E1"):
@@ -167,7 +239,11 @@ def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
         else:
             reasons.append(f"Alkyl groups help stabilise this {site} carbocation by pushing electron density towards the positive carbon.")
         if family == "E1":
-            reasons.append("Heating favours elimination. A base removes a proton from the next carbon, forming a double bond.")
+            reasons.append("Even a weak base can now remove a neighbouring proton to form a double bond.")
+            if temp == "High":
+                reasons.append("Heating favours elimination over capture by a nucleophile.")
+            if base["level"] == "strong":
+                reasons.append("A strong base can also remove the proton before a carbocation forms, favouring E2.")
         else:
             if sol["eps"] >= 15:
                 reasons.append(f"{solvent} helps stabilise the ions as they form.")
@@ -180,7 +256,13 @@ def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
             elif strength == "strong":
                 reasons.append("A strong nucleophile can also attack directly, so SN2 competes.")
     elif family == "E2":
-        reasons = ["Heating favours elimination. A base removes a proton from a neighbouring carbon as the leaving group breaks away. A double bond forms in the same step."]
+        reasons = ["A strong base removes a neighbouring proton as the leaving group breaks away. A double bond forms in the same step."]
+        if base["bulky"]:
+            reasons.append("The bulky base can reach a hydrogen more easily than it can approach carbon for SN2.")
+        elif site == "secondary":
+            reasons.append("Two carbon groups hinder SN2, making proton removal more competitive.")
+        if temp == "High":
+            reasons.append("Heating further favours elimination.")
         if in_ring:
             reasons.append("The ring must allow the hydrogen and leaving group to point in opposite directions in the same plane.")
         elif not rates["sn1"]:
@@ -223,10 +305,10 @@ def calculate(data):
     nuc_smiles = Chem.MolToSmiles(donor, rootedAtAtom=idx, canonical=False)
     donor_index = 0
     site = donor.GetAtomWithIdx(idx)
-    strong_base = (site.GetSymbol() == "O" and site.GetFormalCharge() == -1
-                   and all(n.GetHybridization() == Chem.HybridizationType.SP3 for n in site.GetNeighbors()))
+    assessment = reagent_assessment(donor, idx, solvent)
+    base = assessment["base"]
+    strong_base = base["level"] == "strong"
     can_deprotonate = site.GetSymbol() in ("O", "N", "S")
-    assessment = nucleophilicity(donor, idx, solvent)
     nuc_strength, temp = assessment["level"], data["temperature"]
     pred, mol, _, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp, anionic=site.GetFormalCharge() < 0)
     if pred is None:
@@ -271,16 +353,14 @@ def calculate(data):
         if rates["sn2"]:
             for product, _, _ in products(sub_smiles,nuc_smiles,rearr=False,donor_index=donor_index):
                 candidates.append((product,"SN2 (direct)",1))
-    if mechanism != "Automatic" or pred["E1/E2"] > 0:
+    elimination = elimination_weights(rates, base, solvent, temp, can_deprotonate)
+    if mechanism != "Automatic" or elimination:
         alkenes = elimination_products(sub_smiles)
         if not alkenes and mechanism != "Automatic":
             if ring_junction:
                 raise ValueError("No ordinary elimination product is predicted. A double bond at this small bridged ring junction is too strained.")
             raise ValueError("Elimination requires an alkyl halide with a hydrogen on an adjacent sp3 carbon.")
-        stabilized = bool(rates["sn1"])
-        paths = [mechanism]
-        if mechanism == "Automatic":
-            paths = (["E1"] if stabilized and can_deprotonate else []) + (["E2"] if strong_base else [])
+        paths = elimination if mechanism == "Automatic" else [mechanism]
         for product in alkenes:
             for path in paths:
                 candidates.append((product,path,1))
@@ -361,15 +441,13 @@ def calculate(data):
         context+=" Relative pathway shares are unresolved because ring geometry and neighboring bonds affect ionization."
         if reaction in ("SN1","SN2"): rows=[r for r in rows if r["family"]==reaction]
     elif mechanism == "Automatic" and not illustrative_sn1:
-        elimination = [f for f in families if f in ("E1","E2")]
-        raw = {f: pred[f] if f in ("SN1","SN2") else pred["E1/E2"]/len(elimination)
-               for f in families}
+        raw = {f: elimination[f] if f in elimination else pred[f] for f in families}
         total = sum(raw.values()) or 1
         for family, members in families.items():
             share = 100*raw[family]/total
             scores[family] = round(share,1)
             explanations[family] = explain_mechanism(
-                family, rates, center.IsInRing(), solvent, nuc_strength, nuc_smiles)
+                family, rates, center.IsInRing(), solvent, nuc_strength, nuc_smiles, base, temp)
             subtotal = sum(r["weight"] for r in members)
             for row in members:
                 row["percent"] = round(share*row["weight"]/subtotal,1)
@@ -387,6 +465,8 @@ def calculate(data):
         context = f"Direct {mechanism} candidates, shown without a yield estimate."
         if mechanism=="E1" and unsupported_cation:
             context += " Ionization at a simple primary site is unfavorable."
+        if mechanism == "E1" and strong_base:
+            context += " This illustrates E1. With this strong base, E2 is normally favoured if the geometry allows it."
     # Assign a regioselectivity trend only when the usual alkene substitution
     # comparison applies. Ring geometry, conjugation and bulky bases can reverse it.
     if any(r["family"] in ("E1","E2") for r in rows):

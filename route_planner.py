@@ -17,6 +17,7 @@ from patent_reactions import exact as patent_example
 from grignard_animation import add_ether, water_transfer
 from standalone_reactions import STANDALONE
 from worksheet_mechanisms import STAGES, worksheet_stages
+from route_motion import attach_motion
 from route_animation import added_reagent, describe_changes, leaving_groups
 from textbook_animations import ACYL, ammonia_stages, carbonyl_stages, net_products
 
@@ -38,7 +39,7 @@ TEXTBOOK_GROUPS=set("""
 acyl-water acyl-ammonia acyl-alcohol acyl-amine alkyl-ammonia alcohol-chlorination
 amide-hydrolysis amide-reduction hydroxynitrile benzene-chlorination benzene-ethylation
 phenol-nitration alkene-diol named-11a
-activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
+activated-mno2 dichromate-alcohol dichromate-reflux oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
 acid-hydration hydroboration-oxidation hbr hcl radical-hbr hydrogen nickel-hydrogenation
 borohydride nitro-reduction acid-reduction aldehyde-oxidation acylation acid-chloride
 esterification hydrolysis methyl-ester secondary-dehydration cyclohexanol-dehydration
@@ -112,6 +113,8 @@ def known_route_names(result):
                 model=phase.get("model") or phase.get("animation") or {}
                 structures.add(model.get("productStructure"))
                 structures.update(p.get("structure") for p in model.get("participants",[]))
+    for route in result.get("alternatives",[]):
+        structures.update(known_route_names({"steps":route}))
     return {s:KNOWN_NAMES[s] for s in structures if s in KNOWN_NAMES}
 
 def planner_structure(value, *, local_only=False):
@@ -248,6 +251,21 @@ def align_intermediate(first,order,second):
     if np.linalg.det(u@vt)<0: u[:,-1]*=-1
     for phase in ("start","end"):
         second[phase]=[None if p is None else ((p-old.mean(0))@(u@vt)+new.mean(0)).round(3).tolist() for p in second[phase]]
+
+
+def reflux_stages(substrate, goal):
+    oxidise=AllChem.ReactionFromSmarts("[CH2:1][OH:2]>>[C:1]=[O:2]")
+    aldehyde=oxidise.RunReactants((substrate,))[0][0]
+    Chem.SanitizeMol(aldehyde)
+    water=Chem.MolFromSmiles("O")
+    hydrate=AllChem.ReactionFromSmarts("[CH:1]=[O:2].[OH2:3]>>[C:1]([O:2])[OH:3]")
+    diol=hydrate.RunReactants((aldehyde,water))[0][0]
+    Chem.SanitizeMol(diol)
+    stages=chromate_stages(substrate,Chem.MolToSmiles(aldehyde))
+    stages.append(dict(label="Aldehyde hydration",reagent="Water under acidic conditions",
+                       action="Reflux keeps the aldehyde in solution. Water adds across C=O to form two OH groups on the same carbon. Proton transfers are simplified.",
+                       model=schematic((aldehyde,water),diol)))
+    return stages+chromate_stages(diol,goal)
 
 
 def chromate_stages(substrate,goal,jones=False):
@@ -479,7 +497,35 @@ def label_participants(scene,roles=()):
         participant["terms"]=list(dict.fromkeys(terms))
 
 
+def check_method(data):
+    """Run only the proposed operations. Never fill in a missing step by searching."""
+    groups = data.get("groups")
+    partners = data.get("partners", [])
+    if (not isinstance(groups, list) or not 1 <= len(groups) <= 12 or
+            any(not isinstance(g, list) or len(g)>12 or
+                any(not isinstance(c,str) or len(c)>160 for c in g) for g in groups)):
+        raise ValueError("Enter one to twelve steps with up to twelve reagents each.")
+    if (not isinstance(partners,list) or len(partners)>len(groups) or
+            any(not isinstance(p,str) or len(p)>160 for p in partners)):
+        raise ValueError("Check the reaction partners.")
+    goal = Chem.MolToSmiles(resolve(data.get("target")))
+    result = grouped_forward(data, groups)
+    if result.get("branchStep") is not None:
+        result["verdict"] = "choose"
+    elif not result["outcomes"]:
+        result["verdict"] = "unsupported"
+        result["message"] = result["message"].replace(" Other chemistry may be possible.", "") + " This does not rule out chemistry outside the model."
+    else:
+        matches = result["outcomes"][0]["product"] == goal
+        result["verdict"] = "match" if matches else "different"
+        result["message"] = ("Your sequence reaches the target in the model. This does not establish yield or experimental feasibility."
+                             if matches else "The predicted final structure differs from the target. Check the steps and any specified stereochemistry.")
+    return result
+
+
 def plan(data):
+    if data.get("mode")=="check-method":
+        return check_method(data)
     if data.get("mode")=="forward":
         if "groups" in data:
             return grouped_forward(data,data["groups"])
@@ -506,6 +552,13 @@ def plan(data):
         record=None
     # A directly reported conversion competes with one modeled operation.
     search_data=dict(data,depth=1) if record and type(data.get("depth",6)) is int and 1<=data.get("depth",6)<=6 else data
+    if data.get("mode")=="routes":
+        result=search_route(data,goal,start)
+        if record and (not result["steps"] or len(result["steps"])>1):
+            reported=plan(dict(data,mode="single"))
+            if reported["steps"]:
+                return dict(reported, alternatives=([result["steps"]] if result["steps"] else [])+result.get("alternatives",[])[:2])
+        return result
     result=search_route(search_data,goal,start,allow_dmp_fallback=record is None)
     if start==goal or result["steps"] or data.get("reagents") is not None or data.get("libraryReagents") or data.get("libraryReagent"):
         return result
@@ -571,6 +624,8 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True):
             step["selectionReason"]="You chose this reagent for the same starting material and product."
             return dict(steps=[step],visited=1)
         raise ValueError("That reagent cannot reproduce this step with the current reaction partners.")
+    if data.get("mode")=="routes":
+        return ranked_routes(start,goal,partner,allowed,extra,depth)
     for tier in sorted({priority(i) for i in allowed}):
         if tier==2 and not allow_dmp_fallback: break
         pool={i for i in allowed if priority(i)<=tier}
@@ -699,6 +754,8 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
     elif group["id"]=="oxidative-ozonolysis":
         step["stages"]=ozone_stages(inputs[0],key)
+    elif group["id"]=="dichromate-reflux":
+        step["stages"]=reflux_stages(inputs[0],key)
     elif group["id"] in ("dichromate-alcohol","named-27"):
         step["stages"]=chromate_stages(inputs[0],key,group["id"]=="named-27")
     elif group["id"] in ("named-20","named-21","named-22","named-68","dmp"):
@@ -741,6 +798,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
             part,=forward_products(dict(reactant=start,condition="component:"+component))["outcomes"]
             step["stages"].append(dict(label=part["title"],reagent=part["reagent"],action=part["animation"]["action"],model=part["animation"]))
             start=part["product"]
+    attach_motion(step,group["id"])
     step["reagentRoles"]=condition_roles(step["reagent"],step["reagentFormula"])
     for scene in [s["model"] for s in step.get("stages",[])] or [step["animation"]]:
         table=Chem.GetPeriodicTable()
@@ -776,11 +834,21 @@ def grouped_forward(data,groups):
         raise ValueError("Provide an ordered list of reagent groups.")
     stages=[]
     start=data["reactant"]
+    retained=None
+    if data.get("mode")=="check-method":
+        source=resolve(start)
+        retained=list(range(source.GetNumAtoms()))
+        start=Chem.MolToSmiles(source)
     for index,conditions in enumerate(groups):
-        partner=data.get("partner","") if index==0 else ""
+        partners=data.get("partners",[]) if data.get("mode")=="check-method" else []
+        partner=partners[index] if index<len(partners) else (data.get("partner","") if index==0 else "")
         if not conditions and not partner:
             raise ValueError(f"Choose a reagent for step {index+1}.")
-        result=apply_conditions(dict(reactant=start,partner=partner,conditions=conditions,application="together"))
+        try:
+            result=apply_conditions(dict(reactant=start,partner=partner,conditions=conditions,
+                                         application="together",retained=retained))
+        except ValueError as exc:
+            raise ValueError(f"Step {index+1}: {exc}") from exc
         outcomes=result["outcomes"]
         picks=data.get("picks",{})
         if not isinstance(picks,dict):
@@ -794,6 +862,7 @@ def grouped_forward(data,groups):
             message=(f"Step {index+1} has several modeled outcomes. Choose a product to continue."
                      if outcomes else f"Step {index+1}: {result['message']}")
             return dict(stages=stages,outcomes=outcomes,message=message,branchStep=index if outcomes else None)
+        retained=outcomes[0].pop("_retained",None)
         stages.extend(outcomes)
         start=outcomes[0]["product"]
     return dict(stages=stages[:-1],outcomes=stages[-1:],message="Final product after the selected sequence." if len(groups)>1 else None)
@@ -865,8 +934,15 @@ def forward_products(data):
         pair=(key,rule.get("reagent",group["reagent"]))
         if key==start or pair in seen:
             continue
+        retained=data.get("retained")
+        if retained is not None:
+            survivors=[i for i,j in substrate_map(product,inputs,substrate).items() if j in retained]
+            if not survivors:
+                continue
         seen.add(pair)
         step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
+        if retained is not None:
+            step["_retained"]=survivors
         step["selectionReason"]="The inputs match this single-step transformation under the indicated conditions."
         outcomes.append(step)
         if len(outcomes)==12:
@@ -874,6 +950,100 @@ def forward_products(data):
     if standalone and not outcomes:
         return dict(outcomes=[],message=f"No standalone transformation is modeled for {component[0]} with these inputs.")
     return dict(outcomes=outcomes,message=None if outcomes else "No modeled reaction matches these inputs. Other chemistry may be possible.")
+
+
+def substrate_map(product, inputs, current):
+    # Follow RDKit reaction indices through canonical SMILES reordering.
+    mapping={}
+    for i,j in enumerate(json.loads(product.GetProp("_smilesAtomOutputOrder"))):
+        atom=product.GetAtomWithIdx(j)
+        if atom.HasProp("react_idx") and inputs[atom.GetIntProp("react_idx")] is current:
+            mapping[i]=atom.GetIntProp("react_atom_idx")
+    return mapping
+
+
+def ranked_routes(start, goal, partner, enabled, extra, depth):
+    """Bounded best-first search. Cache chemistry per graph, not per path."""
+    from heapq import heappop, heappush
+    from itertools import count
+    serial=count()
+    edges, visits, solutions = {}, {}, []
+    queue=[]
+    # Rank by length, then last-resort oxidants, then specialist conditions.
+    initial=frozenset(range(Chem.MolFromSmiles(start).GetNumAtoms()))
+    heappush(queue, ((0,0,0),next(serial),start,(),initial))
+    limited=False
+    while queue and len(solutions)<4:
+        rank,_,key,path,retained=heappop(queue)
+        if key==goal:
+            solutions.append(path)
+            continue
+        if rank[0]>=depth:
+            continue
+        if visits.get(key,0)>=6:
+            limited=True
+            continue
+        visits[key]=visits.get(key,0)+1
+        if key not in edges:
+            if len(edges)>=MAX_VISITED:
+                limited=True
+                continue
+            current=Chem.MolFromSmiles(key)
+            outgoing=edges[key]={}
+            for dest,group,rule,inputs,product in possible(current,partner,enabled,extra):
+                if dest==key or dest==start:
+                    continue
+                mapping=substrate_map(product,inputs,current)
+                if not mapping:
+                    continue
+                choices=outgoing.setdefault(dest,{})
+                reagent=rule.get("reagent",group["reagent"])
+                choices.setdefault(reagent,(key,dest,group,rule,inputs,product,mapping))
+        for dest,choices in edges[key].items():
+            if (rank[0]+1==depth and dest!=goal) or any(edge[0]==dest for edge in path):
+                continue
+            # Same intermediate with different reagents is a choice within a step.
+            for edge in choices.values():
+                survivors=frozenset(i for i,j in edge[-1].items() if j in retained)
+                if survivors:
+                    tier=priority(edge[2]["id"])
+                    cost=(rank[0]+1,rank[1]+(tier==2),rank[2]+(tier==1))
+                    heappush(queue,(cost,next(serial),dest,path+(edge,),survivors))
+                    break
+    if not solutions:
+        return dict(steps=[],visited=len(edges),message="No matching route found within the search limit. Try a different step limit or reagent selection.")
+    # Also offer complete reagent sequences, including different conditions at
+    # multiple steps. Prefer distinct intermediates over single swaps on ties.
+    candidates=[]
+    for path in solutions:
+        candidates.append((path,False))
+        variants=[list(edges[e[0]][e[1]].values()) for e in path]
+        for i in range(1,min(4,max(map(len,variants)))):
+            variant=tuple(v[i] if i<len(v) else e for e,v in zip(path,variants))
+            if all(a[-1]==b[-1] for a,b in zip(path,variant)):
+                candidates.append((variant,True))
+    def order_route(item):
+        path,variant=item
+        tiers=[priority(e[2]["id"]) for e in path]
+        return len(path),tiers.count(2),tiers.count(1),variant
+    rendered={}
+    routes=[]
+    # Keep space for different intermediates. Single swaps remain in Step details.
+    distinct=[item for item in candidates if not item[1]]
+    swaps=[item for item in candidates if item[1]]
+    chosen=distinct+sorted(swaps,key=order_route)[:4-len(distinct)]
+    for path,_ in sorted(chosen,key=order_route):
+        steps=[]
+        for edge in path:
+            previous,key,group,rule,inputs,product,_=edge
+            if id(edge) not in rendered:
+                step=modeled_step(previous,key,group,rule,inputs,product,DISPLAY.get(key,key))
+                step["alternatives"]=alternative_reagents(step,partner,enabled,extra)
+                step["selectionReason"]="Routes are ranked by step count, then by preference for common textbook reagents."
+                rendered[id(edge)]=step
+            steps.append(rendered[id(edge)])
+        routes.append(steps)
+    return dict(steps=routes[0], alternatives=routes[1:], visited=len(edges), limited=limited)
 
 
 def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
@@ -885,14 +1055,7 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
         current=Chem.MolFromSmiles(smi)
         for key,group,rule,inputs,product in possible(current,partner,enabled,extra):
             if key in parent: continue
-            # Carry starting-material atom indices through canonical SMILES reordering.
-            order=json.loads(product.GetProp("_smilesAtomOutputOrder"))
-            survivors=set()
-            for canonical_idx,product_idx in enumerate(order):
-                atom=product.GetAtomWithIdx(product_idx)
-                if (atom.HasProp("react_idx") and inputs[atom.GetIntProp("react_idx")] is current
-                        and atom.GetIntProp("react_atom_idx") in retained[smi]):
-                    survivors.add(canonical_idx)
+            survivors={i for i,j in substrate_map(product,inputs,current).items() if j in retained[smi]}
             if not survivors: continue
             retained[key]=survivors
             parent[key]=(smi,group,rule,inputs,product)

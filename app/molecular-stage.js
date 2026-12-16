@@ -23,7 +23,7 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
     catch{renderer=new SVGRenderer();}
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     node.prepend(renderer.domElement);
-    const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
+    const scene=new THREE.Scene(),camera=comparison?new THREE.OrthographicCamera(-1,1,1,-1,.05,500):new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,node);
     controls.enableZoom=!node.closest(".modelBoard");
     const kit=molecularKit(scene,{software:renderer.isSVGRenderer || renderer.domElement.tagName==="svg"});
@@ -31,9 +31,11 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
       const atoms=g.symbols.map(kit.atom),tags=atomTags(node,g.symbols);
       const color=comparison?(side?0xb24c28:0x226e77):0x60768c;
       const shellMaterial=new THREE.MeshBasicMaterial({color:comparison?color:0x008d79,side:THREE.BackSide});
-      const shells=atoms.map(atom=>{
-        const shell=new THREE.Mesh(kit.ball,shellMaterial);
-        shell.scale.setScalar(comparison?1.13:1.33);atom.add(shell);return shell;
+      const difference=comparison?new THREE.MeshBasicMaterial({color:0xe99509,side:THREE.BackSide}):null;
+      const shells=atoms.map((atom,i)=>{
+        const marked=comparison && g.sites?.[i]!=null;
+        const shell=new THREE.Mesh(kit.ball,marked?difference:shellMaterial);
+        shell.scale.setScalar(marked?1.35:comparison?1.13:1.33);atom.add(shell);return shell;
       });
       const links=g.bonds.flatMap(([a,b,n])=>{
         const count=n===3?3:n===2?2:1;
@@ -48,7 +50,7 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
         target.onclick=e=>{if(!e.detail)pick.current?.(i);};
         node.appendChild(target);return target;
       });
-      return {g,atoms,tags,targets,links,aromatic,shells,shellMaterial};
+      return {g,atoms,tags,targets,links,aromatic,shells,shellMaterial,difference};
     });
     let start,dragged=false;
     function down(e){start=[e.clientX,e.clientY,e.target.dataset.site];dragged=params.pan || e.button!==0;}
@@ -65,7 +67,7 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
     const points=groups.flatMap(({g})=>g.positions.map(p=>new THREE.Vector3(...p)));
     const center=comparison?new THREE.Vector3():new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
     const radius=Math.max(1,...points.map(p=>p.distanceTo(center)));
-    const view=comparison?new THREE.Vector3(0,.16,1).normalize():initialView({start:geometry.positions,end:geometry.positions});
+    const view=comparison?new THREE.Vector3(0,0,1):initialView({start:geometry.positions,end:geometry.positions});
     let params={},distance=1;
     const entering=flyIn && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let flight,remaining=entering?1:0;
@@ -116,7 +118,13 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
     function resize(){
       const w=node.clientWidth,h=node.clientHeight;
       if(!w || !h)return;
-      renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+      renderer.setSize(w,h);camera.aspect=w/h;
+      if(comparison){
+        const half=Math.max(radius+.65,(2*radius+1.15)/camera.aspect);
+        camera.top=half;camera.bottom=-half;
+        camera.left=-half*camera.aspect;camera.right=half*camera.aspect;
+      }
+      camera.updateProjectionMatrix();
       const old=distance;
       distance=comparison?(radius+.55)*Math.max(3.25,6/camera.aspect):fitMolecule(camera,center,points);
       camera.position.sub(controls.target).multiplyScalar(distance/old).add(controls.target);
@@ -151,7 +159,7 @@ export default function MolecularStage({geometry,comparison,positions,flyIn=fals
       stage.current=null;observer.disconnect();controls.dispose();
       node.removeEventListener("pointerdown",down);node.removeEventListener("pointermove",move);node.removeEventListener("pointerup",up);
       for(const group of groups){
-        group.shellMaterial.dispose();
+        group.shellMaterial.dispose();group.difference?.dispose();
         for(const el of [...group.tags,...group.targets])el?.remove();
       }
       kit.dispose();renderer.dispose?.();renderer.forceContextLoss?.();renderer.domElement.remove();

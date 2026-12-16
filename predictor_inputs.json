@@ -41,6 +41,7 @@
     "Methoxide": { "smiles": "C[O-]", "aliases": ["methanolate", "MeO-", "CH3O-", "sodium methoxide", "NaOMe"] },
     "Ethoxide": { "smiles": "CC[O-]", "aliases": ["ethanolate", "EtO-", "C2H5O-", "sodium ethoxide", "NaOEt"] },
     "Propan-1-olate": { "smiles": "CCC[O-]", "aliases": ["n-propoxide"] },
+    "tert-Butoxide": { "smiles": "CC(C)(C)[O-]", "aliases": ["tert-butoxide ion", "potassium tert-butoxide", "sodium tert-butoxide", "2-methylpropan-2-olate", "t-BuO-", "KOtBu", "tBuOK", "tert-butylate"] },
     "Propan-2-olate": { "smiles": "CC(C)[O-]", "aliases": ["isopropoxide"] },
     "Methylamine": { "smiles": "CN", "aliases": ["methanamine", "CH3NH2"] },
     "Ethylamine": { "smiles": "CCN", "aliases": ["ethanamine", "C2H5NH2"] },

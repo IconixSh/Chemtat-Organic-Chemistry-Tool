@@ -38,6 +38,8 @@ export default function ConditionPicker({value,onChange,autoFocus=false}){
   const matches=term?choices.filter(x=>normalize([x.name,x.formula,x.titles,...(x.parts??[]).map(p=>p.name)].join(" ")).includes(term)):[];
   const size=6;
   const exact=term && matches.find(item=>normalize(item.name)===term || normalize(item.formula)===term);
+  // A precise name should beat longer conditions containing the same words.
+  if(exact && matches[0]!==exact)matches.unshift(...matches.splice(matches.indexOf(exact),1));
   const preview=exact && reagentStructure(exact);
   function select(item){onChange([...value,item.id]);search("");setPage(0);input.current?.focus();}
   return <div className="conditionPicker">

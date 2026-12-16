@@ -308,7 +308,7 @@ class RoutePlannerTests(unittest.TestCase):
         self.assertFalse(search("CCCCCl","CCCCI",["hydroxide"])["steps"])
 
     def test_named_multistep_route_has_ordered_animated_intermediates(self):
-        steps=search("bromoethane","ethanoic acid")["steps"]
+        steps=search("bromoethane","ethanoic acid",["hydroxide","dichromate-alcohol","aldehyde-oxidation"])["steps"]
         self.assertEqual([s["product"] for s in steps],["CCO","CC=O","CC(=O)O"])
         self.assertEqual([s["reactant"] for s in steps],["CCBr","CCO","CC=O"])
         self.assertEqual(steps[0]["mechanism"],"SN2")
@@ -330,7 +330,7 @@ class RoutePlannerTests(unittest.TestCase):
         self.assertFalse(search("ethanoic acid","ethyl ethanoate",["esterification"])["steps"])
 
     def test_boundaries_and_unresolved_stereochemistry(self):
-        self.assertFalse(search("bromoethane","ethanoic acid",depth=2)["steps"])
+        self.assertFalse(search("bromoethane","ethanoic acid",depth=1)["steps"])
         self.assertFalse(search("bromoethane","ethanol",["dmp"])["steps"])
         self.assertFalse(search("CC(=O)CC","C[C@H](O)CC",["borohydride"])["steps"])
         self.assertIn("already",search("ethanol","CCO")["message"])

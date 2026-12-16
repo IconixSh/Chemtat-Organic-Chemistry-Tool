@@ -149,10 +149,25 @@ function ConditionPicker({field,label,value,onChange,children}){
   </div>;
 }
 
-function NucleophileStrength({assessment}){
+function ReagentStrength({assessment,reaction}){
+  const elimination=reaction==="E1" || reaction==="E2";
+  const base=assessment?.base;
+  const primary=elimination?base:assessment;
+  const secondary=elimination?assessment:base;
   return <div className="nucleophileStrength" role="status">
-    <b>Nucleophile strength</b> {assessment && <strong>{assessment.level}</strong>}
-    <p>{assessment?.reason ?? (assessment===undefined?"Checking the donor and solvent…":"Choose a supported nucleophile and solvent to estimate strength.")}</p>
+    <div className="strengthPair">
+      <span><b>{elimination?"Base":"Nucleophile"} strength</b> {primary && <strong>{primary.level}</strong>}</span>
+      {secondary && <span>{elimination?"Nucleophile":"Base"} <strong>{secondary.level}</strong></span>}
+    </div>
+    <p>{primary?.reason ?? (assessment===undefined?"Checking the reagent and solvent…":"Choose a supported reagent and solvent to estimate strength.")}</p>
+    {base && <>
+      <p>{reaction==="E1"?"In E1 the leaving group leaves first. Even a weak base can then remove a neighbouring proton. A strong base usually favours E2 instead.":reaction==="E2" && base.level!=="strong"?"E2 normally requires a strong base. Try ethoxide or tert-butoxide.":base.effect}</p>
+      <details><summary>Base or nucleophile?</summary>
+        <p>Basicity describes how readily a reagent accepts a proton. Nucleophilicity describes how fast it attacks a site such as carbon.</p>
+        <p>{secondary.reason}</p>
+        {!base.bulky && <p>For example, tert-butoxide is a strong base but a weak nucleophile. Its three methyl groups hinder attack on carbon more than removal of a small hydrogen, favouring E2 over SN2.</p>}
+      </details>
+    </>}
   </div>;
 }
 
@@ -226,7 +241,7 @@ function ReactionAnalysis({result,active,onSelect,pinned,pin,children}){
           onClick={()=>{showDetail(null);pin(false);}}>×</button>}
         <div role="status"><strong>Why {detail}?</strong><p>{result.explanations[detail]}</p></div>
       </aside>}
-    <NucleophileStrength assessment={result.assessment}/>
+    <ReagentStrength assessment={result.assessment} reaction={active}/>
     <p>{result.context}</p>
     {result.rates && <details>
       <summary>Substitution rate trends</summary>
@@ -469,7 +484,7 @@ export default function Page(){
   {isomerTopic==="stereochemistry" && <StereoCompare values={pair} change={setStructure} build={()=>openBuilder("isomerism")}/>}
   {mode==="polarimetry" && <StereoDemo/>}
   {mode==="named-reactions" && <NamedReactions onPlan={reaction=>{setRouteInput({slot:"named",reaction});navigate("organic-synthesis");}}/>}
-  {(mode==="organic-synthesis" || plannerVisited) && <div className="synthesisWorkspace" hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={()=>openBuilder("organic-synthesis")}/></div>}
+  {(mode==="organic-synthesis" || plannerVisited) && <div className="synthesisWorkspace" hidden={mode!=="organic-synthesis"}><RoutePlanner built={routeInput} build={()=>openBuilder("organic-synthesis")}/></div>}
   <div hidden={mode!=="molecule-builder"}><Builder requestedDestination={buildSlot==="structural-isomerism"?"isomerism":buildSlot} sendToWorkspace={sendToWorkspace}/></div>
   <div hidden={mode!=="substitution-elimination"}><div className="predictorGrid">
   {result && <button type="button" className="primary newPrediction" onClick={()=>setResult(null)}>Predict new reaction</button>}
@@ -491,7 +506,7 @@ export default function Page(){
   <div className="schemeUnknown"><span aria-hidden="true">?</span>Product</div>
   </div>
   <div className="schemeSettings">
-  <NucleophileStrength assessment={assessment}/>
+  <ReagentStrength assessment={assessment} reaction={form.reaction}/>
   <ConditionSlider label="Temperature" values={options.temperature} value={form.temperature} onChange={temperature=>setForm({...form,temperature})}/>
   <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></div>
   {error && <p role="alert">{error}</p>}</form>

@@ -126,6 +126,6 @@ class ComplexProducts(unittest.TestCase):
             self.assertAlmostEqual(sum(r["percent"] for r in rows),share,delta=.15)
             self.assertTrue(result["explanations"][f])
             self.assertTrue(all(r["explanation"] for r in rows))
-        self.assertEqual(result["scores"]["E1"],result["scores"]["E2"])
+        self.assertGreater(result["scores"]["E2"],result["scores"]["E1"])
         self.assertEqual(run("CC(Br)C",reaction="E2")["scores"],{})
         self.assertTrue(all(r["percent"] is None for r in run("CC(Br)C",reaction="E1")["rows"]))

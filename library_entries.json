@@ -6,7 +6,7 @@
   ["Ethylmagnesium bromide","CC[Mg]Br",["Grignard reagent","EtMgBr"],["Grignard reagent","carbon nucleophile"],["ethyl-grignard"]],
   ["Nickel","[Ni]",["Ni","hydrogenation catalyst"],["hydrogenation catalyst"],["nickel-hydrogenation"]],
   ["Activated manganese dioxide","[Mn+4].[O-2].[O-2]",["MnO2","manganese(IV) oxide"],["oxidizing agent","oxidant"],["activated-mno2"]],
-  ["Potassium dichromate","[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]",["K2Cr2O7","acidified dichromate"],["oxidizing agent","oxidant"],["dichromate-alcohol"]],
+  ["Potassium dichromate","[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]",["K2Cr2O7","acidified dichromate"],["oxidizing agent","oxidant"],["dichromate-alcohol","dichromate-reflux"]],
   ["Ozone","[O-][O+]=O",["O3","ozonolysis","oxidative cleavage"],["oxidant"],["oxidative-ozonolysis"]],
   ["Hydrogen peroxide","OO",["H2O2","oxidative workup"],["oxidant"],["oxidative-ozonolysis"]],
   ["Silver nitrite","[Ag+].[O-]N=O",[],["reaction reagent"],["nitrite-substitution"]],

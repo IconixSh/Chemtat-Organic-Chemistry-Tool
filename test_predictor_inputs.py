@@ -32,7 +32,9 @@ class PredictorInputs(unittest.TestCase):
         self.assertEqual(weak["scores"], calculate(dict(data, strength="strong"))["scores"])
         strong = calculate(dict(data, nucleophileSmiles="[Na+].CC[O-]"))
         self.assertEqual(strong["assessment"]["level"], "strong")
-        self.assertGreater(strong["scores"]["SN2"], weak["scores"]["SN2"])
+        # Compare substitution within its own family because E2 competes with a strong base.
+        self.assertGreater(strong["scores"]["SN2"]/strong["scores"]["SN1"],
+                           weak["scores"]["SN2"]/weak["scores"]["SN1"])
 
     def test_catalog_and_aliases(self):
         for group in ("solvents", "donors"):
@@ -70,6 +72,24 @@ class PredictorInputs(unittest.TestCase):
         for text in ["", "Water/ethanol", "NaCl", "Br", "not a solvent"]:
             with self.assertRaisesRegex(ValueError, "dielectric"):
                 predict("hydroxide", text)
+
+    def test_base_and_nucleophile_compete(self):
+        data = dict(substrate="CCBr", solvent="DMSO", temperature="Normal")
+        bulky = calculate(dict(data, nucleophile="KOtBu"))
+        self.assertEqual(bulky["assessment"]["base"]["level"], "strong")
+        self.assertEqual(bulky["assessment"]["level"], "weak")
+        self.assertEqual(bulky["rows"][0]["family"], "E2")
+        self.assertEqual(len(bulky["rows"][0]["frames"]), 101)
+        small = calculate(dict(data, nucleophile="ethoxide"))
+        self.assertEqual(small["rows"][0]["family"], "SN2")
+        iodide = calculate(dict(data, nucleophile="iodide"))
+        self.assertEqual(iodide["assessment"]["base"]["level"], "weak")
+        self.assertNotIn("E2", iodide["scores"])
+        methyl = calculate(dict(data, substrate="CBr", nucleophile="tert-butoxide"))
+        self.assertNotIn("E2", methyl["scores"])
+        hot = calculate(dict(substrate="CC(C)(Br)C", solvent="Water", temperature="High", nucleophile="Water"))
+        self.assertGreater(hot["scores"]["E1"], hot["scores"]["SN1"])
+        self.assertNotIn("E2", hot["scores"])
 
     def test_e2_requires_a_base(self):
         with self.assertRaisesRegex(ValueError, "strong base"):

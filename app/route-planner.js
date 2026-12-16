@@ -21,7 +21,7 @@ async function post(path,body,signal){
   return result;
 }
 
-function BondAnimation({step,steps,MechanismViewer,replaceStep}){
+function BondAnimation({step,steps,replaceStep}){
   const sequence=!!steps;
   const command=useRef(null);
   const [layers,setLayers]=useState({labels:true,layers:true,panel:true,grid:true});
@@ -29,7 +29,7 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
   const [projection,setProjection]=useState(false);
   const [t,seek]=useState(0),[playing,play]=useState(false);
   const [held,hold]=useState(false);
-  const [reason,setReason]=useState(null),[mechanism,showMechanism]=useState(false);
+  const [reason,setReason]=useState(null);
   const reasonId=useId();
   const panel=useRef(null);
   const [enlarged,enlarge]=useState(false);
@@ -76,7 +76,8 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
   const model=stage?.model??step.animation;
   const compounds=useMemo(()=>stageCompounds(model),[model]);
   const f=t/100-stageNumber,{start,end,symbols,before,after}=model;
-  const positions=start.map((a,i)=>{
+  const frame=model.motion?.[Math.round(f*100)];
+  const positions=frame?.xyz??start.map((a,i)=>{
     const b=end[i];return !a?(b??[0,0,0]):!b?a:a.map((v,k)=>v*(1-f)+b[k]*f);
   });
   const [yaw,turn]=useState(.45),[pitch,tilt]=useState(.25);
@@ -139,7 +140,9 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
       </div>
       </>}
     <strong>{linked(stage?.reagent??step.reagent)}</strong>
-    <p>{linked(stage?.action??model.action??step.rationale)}</p>
+    {reaction.motionWarning && <p role="status">{reaction.motionWarning}</p>}
+    {frame && <p className="routeMotionNote">{linked(frame.note)}</p>}
+    {(!frame || stage.action) && <p>{linked(stage?.action??model.action??step.rationale)}</p>}
     {selected && <p className="highlightStatus" role="status">{selected.caption??("Highlighted · "+selected.term)}</p>}
     {sequence && <details className="reagentReason" id={reasonId} open={reason===reaction}>
       <summary onClick={e=>{e.preventDefault();setReason(reason===reaction?null:reaction);}}>Why this reagent?</summary>
@@ -151,7 +154,7 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
         const first=step.stages.findIndex(s=>s.number===stage.number);
         await replaceStep(stage.number-1,item,signal);
         if(signal.aborted)return;
-        jump(first);setProjection(false);setSelection(null);setReason(null);showMechanism(false);
+        jump(first);setProjection(false);setSelection(null);setReason(null);
         panel.current?.querySelector(".stageNotes")?.scrollTo(0,0);
       }}/>}
     <details><summary>Bond changes, conditions and evidence</summary>
@@ -164,14 +167,12 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
     </details>
     {!!model.reagentAtoms?.length && <small>{model.contextReagent?`Teal marks ${model.contextReagent}. Gold marks the atoms whose bonding changes. The reagent is shown for context because its individual transfers are unresolved.`:"Teal marks atoms from the reagent or partner. Gold marks reacting substrate atoms."}</small>}
   </>;
-  if(mechanism)return <><button onClick={()=>showMechanism(false)}>Back to sequence</button>
-    <MechanismStep step={reaction} MechanismViewer={MechanismViewer}/></>;
   return <div className={"routeAnimation"+(enlarged?" enlarged":"")+(sequence?" studioSequence":"")} ref={panel}>
     {sequence && !enlarged && <RouteLine steps={steps} current={stage.number-1} onSelect={selectStep} reasonId={reasonId}/>}
     <div className="routeAnimTools">
     {sequence && <b className="stageCounter">Step {stage.number} / {steps.length}</b>}
     <MoleculeStrip compounds={compounds} selected={selected} highlight={highlight}/>
-    {sequence && !enlarged && reaction.mechanism && <button onClick={()=>{play(false);showMechanism(true);}}>Explore {reaction.mechanism} mechanism</button>}
+    {reaction.mechanism && <b className="stageCounter">{reaction.mechanism}</b>}
     </div>
     <div className="reactionStage" data-grid={layers.grid} data-labels={layers.labels} data-panel={layers.panel}>
     {sequence && <StudioRail {...{command,projection,layers,toggle}}/>}
@@ -187,15 +188,17 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
         const total=Math.ceil(Math.max(n,m));
         return <g key={id}>{Array.from({length:total},(_,i)=>{
           const old=Math.min(1,Math.max(0,n-i)),next=Math.min(1,Math.max(0,m-i));
+          const order=frame?.orders[id];
+          const weight=order==null?old*(1-f)+next*f:Math.min(1,Math.max(0,order-i));
           const offset=i*4,dx=(v-y)*offset/len,dy=(x-u)*offset/len;
           return <line key={i} x1={x+dx} y1={y+dy} x2={u+dx} y2={v+dy}
             stroke={old===next?"#546560":next>old?"#167762":"#b55735"} strokeWidth="2.8"
-            strokeDasharray={old!==next && f>0 && f<1?"6 3":undefined} opacity={old*(1-f)+next*f}/>;
+            strokeDasharray={old!==next && weight>0 && weight<1?"6 3":undefined} opacity={weight}/>;
         })}</g>;
       })}
       {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
         {selected?.atoms.includes(i) && <circle cx={x} cy={y} r="11" fill="none" stroke="#6749a9" strokeWidth="2.5"/>}
-        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{symbols[i]}</text></g>)}
+        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{frame?.labels[i]??symbols[i]}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
     <div className="timeline">
@@ -221,29 +224,6 @@ function Precedent({reactant,target}){
   return <div><button type="button" disabled={busy} onClick={find}>{busy?"Checking reaction records…":"Find experimental precedent"}</button>
     {record && <p role="status">{record.message} {record.url && <a href={record.url}>Open reaction record</a>}</p>}
     {record?.inputs && <details><summary>Recorded participants</summary><p><MoleculeNames structures={record.inputs}/></p>{record.image && <img src={record.image} alt="Product identified in the reaction record"/>}</details>}</div>;
-}
-
-function MechanismStep({step,MechanismViewer}){
-  const [full,setFull]=useState(null),[error,setError]=useState(""),[compare,setCompare]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();
-    async function load(){
-      try{
-      const result=await post("/api/predict",{substrate:step.mechanismSubstrate??step.reactant,reaction:step.mechanism,nucleophile:"Hydroxide",nucleophileSmiles:step.donor,
-        solvent:step.solvent??(step.mechanism==="E2"?"Ethanol":"Water"),strength:"strong",temperature:step.mechanism==="E2"?"High":"Normal"},controller.signal);
-      const row=result.rows.find(r=>r.smiles===step.product && r.family===step.mechanism && r.frames.length);
-      if(!row)throw Error("An exact mechanism trajectory is unavailable for this product. The view shows mapped endpoints.");
-      if(!controller.signal.aborted)setFull({...result,rows:[{...row,percent:null}],scores:{},explanations:{},context:step.rationale,uncertainties:result.uncertainties});
-      }catch(e){if(!controller.signal.aborted)setError(e.message);}
-    }
-    load();
-    return ()=>controller.abort();
-  },[step]);
-  return <div className="routeMechanism">
-    {full && <button onClick={()=>setCompare(!compare)}>{compare?"Show 3D mechanism":"Compare reactant and product atoms"}</button>}
-    {error && <p role="status">{error}</p>}
-    {compare || error?<BondAnimation step={step}/>:full?<MechanismViewer result={full}/>:<p role="status">Preparing the {step.mechanism} mechanism…</p>}
-  </div>;
 }
 
 function RouteLine({steps,current,onSelect,reasonId}){
@@ -380,7 +360,7 @@ function StepDetails({step,linked,pause,useAlternative}){
   </>;
 }
 
-function SequenceAnimation({steps,MechanismViewer,replaceStep}){
+function SequenceAnimation({steps,replaceStep}){
   useEffect(()=>{
     // Visible molecules queue first. Warm later intermediates before scrubbing.
     for(const step of steps){
@@ -402,7 +382,7 @@ function SequenceAnimation({steps,MechanismViewer,replaceStep}){
     }));
   });
   return <section className="synthesisSequence" aria-label="3D reaction sequence">
-    <BondAnimation steps={steps} step={{stages}} MechanismViewer={MechanismViewer} replaceStep={replaceStep}/>
+    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep}/>
   </section>;
 }
 
@@ -479,7 +459,7 @@ function SchemeInput(props){
   </div>;
 }
 
-function ForwardReaction({MechanismViewer,built,build}){
+function ForwardReaction({built,build}){
   const [form,setForm]=useState({reactant:"",partner:"",groups:[{id:0,conditions:[]}]});
   const [result,show]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const nextGroup=useRef(1);
@@ -574,7 +554,7 @@ function ForwardReaction({MechanismViewer,built,build}){
       {product && <button onClick={continueReaction}>{result.branchStep!=null?"Choose this outcome":"Use product as starting material"}</button>}
     </ResultHeader>
     {result.message && result.message!=="Final product after the selected sequence." && <p role="status">{result.message}</p>}
-    <SequenceAnimation key={outcome} steps={steps} MechanismViewer={MechanismViewer}/>
+    <SequenceAnimation key={outcome} steps={steps}/>
   </>}
   </div>;
 }
@@ -616,9 +596,80 @@ export function NamedReactions({onPlan}){
   </section>}</>;
 }
 
-export default function RoutePlanner({MechanismViewer,built,build}){
+function MethodEditor({form,route,onBack}){
+  const [groups,setGroups]=useState([{conditions:[],partner:form.partner||"",id:0}]);
+  const [editing,edit]=useState(0), nextId=useRef(1);
+  const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const pending=useRef(null);
+  useEffect(()=>()=>pending.current?.abort(),[]);
+  function update(index,patch){
+    setGroups(groups.map((group,i)=>i===index?{...group,...patch}:group));
+    setError("");
+  }
+  async function check(picks={}){
+    const controller=new AbortController();
+    pending.current=controller;
+    setBusy(true);setError("");
+    try{
+      const response=await post("/api/plan",{mode:"check-method",reactant:form.reactant,target:form.target,
+        groups:groups.map(g=>g.conditions),partners:groups.map(g=>g.partner),picks},controller.signal);
+      setResult({...response,picks});
+    }catch(e){if(!controller.signal.aborted)setError(e.message);}
+    finally{if(!controller.signal.aborted)setBusy(false);}
+  }
+  const steps=result && [...result.stages,...(result.branchStep==null?result.outcomes:[])];
+  const titles={match:"Target reached",different:"Different product",unsupported:"Step not verified",choose:"Choose a product"};
+  return <>
+    <ResultHeader title={result?titles[result.verdict]:"Check your method"} action="Back to routes" onEdit={onBack}>
+      {result && <button type="button" onClick={()=>{edit(result.branchStep??Math.min(result.stages.length,groups.length-1));setResult(null);}}>Edit method</button>}
+    </ResultHeader>
+    {!result?<form className="methodEditor" onSubmit={e=>{e.preventDefault();check();}}>
+      <fieldset disabled={busy}>
+        <div className="methodGoal">{[route[0].reactant,route.at(-1).product].map((s,i)=>
+          <div key={i}><small>{i?"Target product":"Starting material"}</small>
+            <LiveDrawing value={s} label={i?"Target":"Start"} immediate/><MoleculeName structure={s}/></div>)}</div>
+        <p>Choose the reagents for each step in order. Reagents in the same step act together. You can use any supported condition.</p>
+        <div className="reactionMiddle">
+          {groups.map((group,i)=><div key={group.id} className="methodRow">
+            <b>Step {i+1}</b>
+            {editing===i?<div>
+              <ConditionPicker autoFocus={i>0} value={group.conditions} onChange={conditions=>update(i,{conditions})}/>
+              <label>Second molecule (optional)<input maxLength={160} placeholder="Name or SMILES" value={group.partner}
+                onChange={e=>update(i,{partner:e.target.value})}/></label>
+            </div>:<span>{[conditionSummary(group.conditions),group.partner].filter(Boolean).join(" · ")}</span>}
+            <div><button type="button" onClick={()=>edit(editing===i?null:i)}>{editing===i?"Done":"Edit"}</button>
+            {groups.length>1 && <button type="button" aria-label={"Remove step "+(i+1)} onClick={()=>{
+              setGroups(groups.filter((_,n)=>i!==n));edit(Math.max(0,i-1));setError("");
+            }}>×</button>}</div>
+          </div>)}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="methodActions">
+          <button type="button" disabled={groups.length>=12} onClick={()=>{
+            edit(groups.length);setGroups([...groups,{conditions:[],partner:"",id:nextId.current++}]);
+          }}>Add next step</button>
+          <button className="primary">{busy?"Checking…":"Check method"}</button>
+        </div>
+      </fieldset>
+    </form>:<>
+      <div className="methodFeedback" data-verdict={result.verdict} role="status">
+        {result.message} Target <b><MoleculeName structure={route.at(-1).product}/></b>
+        {!!steps.length && result.verdict!=="match" && <> · {result.verdict==="different"?"Predicted product":"Product so far"} <b><MoleculeName structure={steps.at(-1).product}/></b></>}
+      </div>
+      {result.branchStep!=null && <div className="methodBranches">{result.outcomes.map((step,i)=>
+        <button type="button" key={i} disabled={busy} onClick={()=>check({...result.picks,[result.branchStep]:i})}>
+          <img src={step.image} alt={step.productFormula}/><MoleculeName structure={step.product}/><small>{step.reagent}</small>
+        </button>)}</div>}
+      {!!steps.length && <SequenceAnimation key={steps.length} steps={steps}/>}
+      {error && <p role="alert">{error}</p>}
+    </>}
+  </>;
+}
+
+export default function RoutePlanner({built,build}){
   const [tab,setTab]=useState("planner");
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
+  const [routeIndex,selectRoute]=useState(0),[checking,setChecking]=useState(false);
   const choices=form.choices??[];
   const library=useRef(null),dragged=useRef(null);
   const [libraryNames,setLibraryNames]=useState(()=>new Map());
@@ -702,10 +753,13 @@ export default function RoutePlanner({MechanismViewer,built,build}){
     e.preventDefault();setBusy(true);setResult(null);setError("");
     const controller=new AbortController();active.current=controller;
     cancelPlacement();
-    try{setResult(await post("/api/plan",plannerRequest(form),controller.signal));}
+    selectRoute(0);setChecking(false);
+    try{setResult(await post("/api/plan",{...plannerRequest(form),mode:"routes"},controller.signal));}
     catch(e){if(!controller.signal.aborted)setError(e.message);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
+  const routes=result?.steps.length?[result.steps,...(result.alternatives??[])]:[];
+  const current=routes[routeIndex];
   return <><div className="workspaceTitle"><h1>Organic synthesis</h1>
   <div className="synthesisTabs" role="tablist" aria-label="Organic synthesis">
     {synthesisTabs.map(([id,label],i)=>
@@ -719,7 +773,7 @@ export default function RoutePlanner({MechanismViewer,built,build}){
           setTab(next);document.getElementById(next+"-tab").focus();
         }}>{label}</button>)}
   </div></div>
-  <div role="tabpanel" aria-labelledby="forward-tab" id="forward-panel" hidden={tab!=="forward"}><ForwardReaction MechanismViewer={MechanismViewer} built={built} build={build}/></div>
+  <div role="tabpanel" aria-labelledby="forward-tab" id="forward-panel" hidden={tab!=="forward"}><ForwardReaction built={built} build={build}/></div>
   <div role="tabpanel" aria-labelledby="planner-tab" id="planner-panel" hidden={tab!=="planner"}>
   <div className="routePlanner" aria-busy={busy}>
   <form hidden={!!result?.steps.length} onSubmit={submit}><fieldset disabled={busy}>
@@ -766,18 +820,27 @@ export default function RoutePlanner({MechanismViewer,built,build}){
       <ChemicalLibrary placement={placement}/>
     </details></div>
   </fieldset></form>
-    {!!result?.steps.length && <>
-      <ResultHeader title={<>{result.steps.length}-step route to <MoleculeName structure={result.steps.at(-1).product}/></>} action="Plan new synthesis" onEdit={()=>setResult(null)}/>
+    {current && checking && <MethodEditor form={form} route={current} onBack={()=>setChecking(false)}/>}
+    {current && !checking && <>
+      <ResultHeader title={<>{current.length}-step route to <MoleculeName structure={current.at(-1).product}/></>} action="Plan new synthesis" onEdit={()=>setResult(null)}>
+        {routes.length>1 && <label className="routeChoice" title="Shortest routes first, then simpler reagents. Up to four routes are shown.">Routes
+          <select aria-label="Compare routes" value={routeIndex} onChange={e=>selectRoute(+e.target.value)}>
+            {routes.map((steps,i)=><option key={i} value={i}>{i===0?"Recommended":"Route "+(i+1)} · {steps.length} step{steps.length!==1?"s":""} · {steps.map(s=>s.reagentFormula||s.reagent).join(" → ")}</option>)}
+          </select>
+        </label>}
+        <button type="button" onClick={()=>setChecking(true)}>Check my method</button>
+      </ResultHeader>
       {result.message && <p role="status">{result.message}</p>}
-      <SequenceAnimation steps={result.steps} MechanismViewer={MechanismViewer} replaceStep={async (index,item,signal)=>{
-        const previous=result.steps[index];
+      <SequenceAnimation key={routeIndex} steps={current} replaceStep={async (index,item,signal)=>{
+        const previous=current[index];
         const response=await post("/api/plan",{...plannerRequest(form),mode:"alternative",reactant:previous.reactant,
           target:previous.product,choice:item.reagent,groupId:item.groupId},signal);
         if(signal.aborted)return;
         const next=response.steps[0];
         if(next?.reactant!==previous.reactant || next.product!==previous.product || next.reagent!==item.reagent)
           throw Error("The alternative did not match this step. Your route is unchanged.");
-        setResult({...result,steps:result.steps.map((step,i)=>i===index?{...next,name:previous.name}:step)});
+        const updated=current.map((step,i)=>i===index?{...next,name:previous.name}:step);
+        setResult({...result,...(routeIndex===0?{steps:updated}:{alternatives:result.alternatives.map((r,i)=>i===routeIndex-1?updated:r)})});
       }}/></>}
   </div></div></>;
 }

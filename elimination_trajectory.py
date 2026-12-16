@@ -57,7 +57,11 @@ class EliminationTrajectory:
         alkene.GetBondBetweenAtoms(self.alpha, self.beta).SetBondType(Chem.BondType.DOUBLE)
         for idx in (self.alpha,self.beta):
             alkene.GetAtomWithIdx(idx).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
-        removed = {leaving,self.h}
+        # Acid-catalysed dehydration starts from an activated alcohol. Move the
+        # entire departing water molecule together, including both hydrogens.
+        self.departing = [leaving] + [n.GetIdx() for n in explicit.GetAtomWithIdx(leaving).GetNeighbors()
+                                      if n.GetAtomicNum() == 1]
+        removed = {*self.departing,self.h}
         for idx in sorted(removed, reverse=True):
             alkene.RemoveAtom(idx)
         Chem.SanitizeMol(alkene)
@@ -94,7 +98,7 @@ class EliminationTrajectory:
         xyz = self.start + (self.end-self.start)*transfer
         if self.e1:
             xyz[self.alpha] += self.planar*loss*(1-transfer)
-        xyz[self.leaving] += 3*self.outward*loss
+        xyz[self.departing] += 3*self.outward*loss
         proton = self.start[self.h]
         xyz[self.h] = proton + 1.45*self.transfer*transfer
         base_dist = Chem.GetPeriodicTable().GetRcovalent(self.atoms[self.base]) + .31

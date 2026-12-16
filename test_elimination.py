@@ -77,7 +77,7 @@ class MechanismTests(unittest.TestCase):
                 self.assertEqual(len(matches[0]["frames"]),101)
                 self.assertEqual(len(matches[0]["frames"][0]),6)
             self.assertEqual({r["path"] for r in rows if r["path"].startswith("E")},
-                             {"E1","E2"} if temp=="High" else set())
+                             {"E1","E2"} if temp=="High" else {"E2"})
 
 
 if __name__=="__main__":

@@ -167,10 +167,10 @@ def library_donor(smiles):
     return mol, idx
 
 
-def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):
+def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None, *, leaving_index=None):
     mol = Chem.MolFromSmiles(substrate_smiles)
     if mol is None: return []
-    lg = best_leaving_group(mol)
+    lg = best_leaving_group(mol) if leaving_index is None else mol.GetAtomWithIdx(leaving_index)
     if lg is None: return []
     c = next((n for n in lg.GetNeighbors() if n.GetSymbol()=="C"), None)
     if c is None: return []
@@ -247,12 +247,12 @@ def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):
         out.append((prod,shift,score))
     return out or []
 
-def elimination_products(substrate_smiles):
+def elimination_products(substrate_smiles, *, leaving_index=None):
     """Enumerate distinct alkene connectivities and retain their reactant atom indices."""
     mol = Chem.MolFromSmiles(substrate_smiles)
     if mol is None:
         return []
-    lg = best_leaving_group(mol)
+    lg = best_leaving_group(mol) if leaving_index is None else mol.GetAtomWithIdx(leaving_index)
     if lg is None or lg.GetSymbol() not in ("F", "Cl", "Br", "I") or lg.GetDegree() != 1:
         return []
     alpha = lg.GetNeighbors()[0]

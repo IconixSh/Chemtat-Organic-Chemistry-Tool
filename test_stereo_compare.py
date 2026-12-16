@@ -21,6 +21,23 @@ class StereoLabTests(unittest.TestCase):
         with patch("molecule_builder.verified_names",return_value={}), patch("molecule_builder.urlopen",side_effect=responses):
             self.assertIsNone(name_for("CC[C@H](F)C"))
 
+    def test_side_by_side_alignment(self):
+        pair=compare(dict(a="C[C@H](O)CC",b=""))["models"]
+        a,b=pair["left"],pair["right"]
+        self.assertEqual(set(a["sites"].values()),{"S"})
+        self.assertEqual(set(b["sites"].values()),{"R"})
+        for i in [1,2,3]:
+            self.assertEqual(a["positions"][i],b["positions"][i])
+        self.assertNotEqual(a["positions"][4],b["positions"][4])
+        pair=compare(dict(a="C/C=C/C",b=r"C/C=C\C"))["models"]
+        for model,descriptor in [(pair["left"],"E"),(pair["right"],"Z")]:
+            self.assertEqual(model["sites"],{1:descriptor,2:descriptor})
+            for i in (1,2):
+                self.assertEqual(model["positions"][i][1:],[0,0])
+        pair=compare(dict(a="CCCC",b="CCCC",mode="conformer"))["models"]
+        for frame in pair["torsion"]:
+            self.assertEqual(frame[:3],pair["left"]["positions"][:3])
+
     def test_mirror_coordinates(self):
         models=compare(dict(a="C[C@H](O)CC",b=""))["models"]
         for point,reflection in zip(models["left"]["positions"],models["initial"]):

@@ -156,7 +156,13 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
       refreshNote.current?.();
     };
     update.current=f=>{
+      const frame=model.motion?.[Math.round(f*100)];
       atoms.forEach((atom,i)=>{
+        if(frame){
+          atom.position.fromArray(frame.xyz[i]);
+          tags[i].textContent=frame.labels[i];
+          return;
+        }
         const a=model.start[i],b=model.end[i];
         atom.position.fromArray(a??b??[0,0,0]);
         if(a&&b)atom.position.lerp(new THREE.Vector3(...b),f);
@@ -182,7 +188,9 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
         const p=atoms[a].position,q=atoms[b].position;
         sticks.forEach((s,i)=>{
           const old=THREE.MathUtils.clamp(before-i,0,1),next=THREE.MathUtils.clamp(after-i,0,1);
-          placeStick(s,p,q,old*(1-f)+next*f,.13*(i-(sticks.length-1)/2));
+          const order=frame?.orders[[Math.min(a,b),Math.max(a,b)].join("-")];
+          const weight=order==null?old*(1-f)+next*f:THREE.MathUtils.clamp(order-i,0,1);
+          placeStick(s,p,q,weight,.13*(i-(sticks.length-1)/2));
           s.material.color.setHex(old===next?0x60768c:old<next?0x168568:0xb15a39);
         });
       }
