@@ -1,5 +1,6 @@
 "use client";
 import {elementColor} from "./element-colors";
+import {ViewerTools} from "./studio";
 import {molecularKit,placeStick} from "./molecular-engine";
 import {useEffect, useRef, useState} from "react";
 import * as THREE from "three";
@@ -315,8 +316,8 @@ export default function BondInspector({geometry,initialBond,onClose,selection,on
       {geometry.bonds.map((bond,i)=><option key={i} value={i}>{bondName(geometry,bond,i)}</option>)}</select></label>
     <div className="orbitalViewport"><div ref={host} className="orbitalCanvas" role="img" aria-label={overview?"All bond orbitals":combined?"Simultaneous forming and breaking overlaps":bondName(geometry,geometry.bonds[index],index)+" orbital overlap"}/>
       {inline && !overview && <button type="button" className="allOrbitals" onClick={()=>choose(ALL)}>← All orbitals</button>}
-      {zoom==null && <div className="opticsZoom"><button aria-label="Zoom in on bond" onClick={()=>scene.current.zoom(.8)}>+</button>
-        <button aria-label="Zoom out from bond" onClick={()=>scene.current.zoom(1.25)}>−</button></div>}</div>
+      {zoom==null && <ViewerTools className="opticsZoom"><button aria-label="Zoom in on bond" onClick={()=>scene.current.zoom(.8)}>+</button>
+        <button aria-label="Zoom out from bond" onClick={()=>scene.current.zoom(1.25)}>−</button></ViewerTools>}</div>
     <div className="orbitalLayers">{["σ overlap",maxOrder===1.5?"Ring π system":piCount===2?"π overlap 1":"π overlap","π overlap 2"].slice(0,piCount+1).map((label,i)=>
       <label key={i}><input type="checkbox" checked={visible[i]} onChange={()=>setVisible(v=>v.map((old,j)=>i===j?!old:old))}/>{label}</label>)}
       <small>{combined && "Click an orbital for details · "}Drag to orbit · Scroll or pinch to zoom</small></div>

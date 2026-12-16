@@ -6,6 +6,7 @@ from local_naming import verified_names
 
 from rdkit import Chem
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+from rdkit.Chem import rdqueries
 
 from molecule_builder import COMMON_NAMES
 from web_predict import drawing
@@ -64,7 +65,59 @@ class SearchLimit(Exception):
     pass
 
 
-def alternatives(parent, max_results=MAX_RESULTS, seconds=4):
+def aromatic_framework(mol):
+    """Keep the aromatic ring graph, independent of substituent positions."""
+    graph = Chem.RWMol()
+    indices = {a.GetIdx(): graph.AddAtom(Chem.Atom(a.GetSymbol()))
+               for a in mol.GetAtoms() if a.GetIsAromatic()}
+    for bond in mol.GetBonds():
+        if bond.GetIsAromatic():
+            graph.AddBond(indices[bond.GetBeginAtomIdx()], indices[bond.GetEndAtomIdx()], ORDERS[1])
+    return Chem.MolToSmiles(graph)
+
+
+def ring_parts(mol):
+    # Moving a side chain around a ring changes the carbon graph but can
+    # still be positional. Preserve the root of each detached side chain.
+    cuts = [b.GetIdx() for b in mol.GetBonds()
+            if b.GetBeginAtom().IsInRing() != b.GetEndAtom().IsInRing()]
+    if not cuts:
+        return None
+    ring = Chem.MolFragmentToSmiles(mol, [a.GetIdx() for a in mol.GetAtoms() if a.IsInRing()])
+    fragments = Chem.FragmentOnBonds(mol, cuts, dummyLabels=[(0, 0)] * len(cuts))
+    return ring, sorted(Chem.MolToSmiles(f) for f in Chem.GetMolFrags(fragments, asMols=True)
+                        if not any(a.IsInRing() for a in f.GetAtoms()))
+
+
+def strain_warnings(mol):
+    """Screen common geometric problems. These flags do not predict lifetime."""
+    warnings = []
+    for ring in mol.GetRingInfo().BondRings():
+        if len(ring) >= 8:
+            continue
+        bonds = [mol.GetBondWithIdx(i) for i in ring]
+        if any(b.GetBondType() == ORDERS[3] for b in bonds):
+            warnings.append("A triple bond in a small ring forces nearly linear atoms to bend.")
+        doubles = [b for b in bonds if b.GetBondType() == ORDERS[2]]
+        ends = [i for b in doubles for i in (b.GetBeginAtomIdx(), b.GetEndAtomIdx())]
+        if len(ends) != len(set(ends)):
+            warnings.append("Two consecutive double bonds in a small ring force the central atom to bend.")
+        if len(ring) <= 4 and doubles:
+            warnings.append("A double bond in a three- or four-membered ring can cause high angle strain.")
+    if any(b.GetBondType() == ORDERS[2] and b.IsInRing() and
+           any(b.IsInRingSize(n) for n in range(3, 8)) and
+           any(rdqueries.IsBridgeheadQueryAtom().Match(a) for a in (b.GetBeginAtom(), b.GetEndAtom()))
+           for b in mol.GetBonds()):
+        warnings.append("A bridgehead double bond may be too strained to stay planar.")
+    return list(dict.fromkeys(warnings))
+
+
+def alternatives(parent, max_results=MAX_RESULTS, seconds=4, level="alevel"):
+    if level not in ("alevel", "advanced"):
+        raise ValueError("Choose A-level or Advanced for the isomer search.")
+    school = level == "alevel"
+    core = aromatic_framework(parent)
+    branches = ring_parts(parent)
     formula = CalcMolFormula(parent)
     original = Chem.MolToSmiles(parent)
     counts = Counter(a.GetSymbol() for a in parent.GetAtoms())
@@ -87,10 +140,15 @@ def alternatives(parent, max_results=MAX_RESULTS, seconds=4):
         if any(a.GetNumRadicalElectrons() for a in candidate.GetAtoms()):
             return
         smiles = Chem.MolToSmiles(candidate)
-        if smiles in found or CalcMolFormula(candidate) != formula:
+        if smiles in found or CalcMolFormula(candidate) != formula or len(Chem.GetMolFrags(candidate)) != 1:
+            return
+        if school and (candidate.GetNumBonds()-candidate.GetNumAtoms()+1 > max(1, ring_count)
+                       or aromatic_framework(candidate) != core or strain_warnings(candidate)):
             return
         found.add(smiles)
         category = classify(candidate, ring_count, groups, skeleton)
+        if category == "chain" and branches and ring_parts(candidate) == branches:
+            category = "positional"
         results[category].append(smiles)
 
     def free_valences(graph):
@@ -157,7 +215,7 @@ def alternatives(parent, max_results=MAX_RESULTS, seconds=4):
         else:
             for i, j in combinations(free, 2):
                 bond = graph.GetBondBetweenAtoms(i, j)
-                if bond and bond.GetBondTypeAsDouble() == 3:
+                if bond and (bond.GetBondTypeAsDouble() == 3 or bond.HasProp("fixed")):
                     continue
                 child = Chem.RWMol(graph)
                 increase(child, i, j)
@@ -166,12 +224,25 @@ def alternatives(parent, max_results=MAX_RESULTS, seconds=4):
     try:
         hydrogens = sum(a.GetTotalNumHs() for a in parent.GetAtoms())
         bond_units = (sum(VALENCE[s] * n for s, n in counts.items()) - hydrogens) // 2
-        if parent.GetNumAtoms() >= 8:
+        if parent.GetNumAtoms() >= 8 and not (school and core):
             near_input()
-        counts["C"] -= 1
-        if not counts["C"]:
-            del counts["C"]
-        grow(Chem.MolFromSmiles("C"), counts, bond_units - parent.GetNumAtoms() + 1)
+        seed = Chem.MolFromSmiles("C")
+        if school and core:
+            # Grow from the existing rings instead of exhausting the search
+            # budget on unrelated formula matches. Use integral bond orders.
+            kekule = Chem.Mol(parent)
+            Chem.Kekulize(kekule, clearAromaticFlags=True)
+            seed = Chem.RWMol()
+            indices = {a.GetIdx(): seed.AddAtom(Chem.Atom(a.GetSymbol()))
+                       for a in parent.GetAtoms() if a.GetIsAromatic()}
+            for b in parent.GetBonds():
+                if b.GetIsAromatic():
+                    i, j = indices[b.GetBeginAtomIdx()], indices[b.GetEndAtomIdx()]
+                    seed.AddBond(i, j, kekule.GetBondWithIdx(b.GetIdx()).GetBondType())
+                    seed.GetBondBetweenAtoms(i, j).SetBoolProp("fixed", True)
+        counts -= Counter(a.GetSymbol() for a in seed.GetAtoms())
+        used = sum(int(b.GetBondTypeAsDouble()) for b in seed.GetBonds())
+        grow(seed, counts, bond_units - used - sum(counts.values()))
         complete = True
     except SearchLimit:
         complete = False
@@ -183,7 +254,7 @@ def structure_card(mol):
     return dict(smiles=smiles, name=COMMON_NAMES.get(smiles), image=drawing(mol))
 
 
-def enumerate_isomers(molecule):
+def enumerate_isomers(molecule, level="alevel"):
     mol = Chem.RemoveHs(molecule)
     Chem.RemoveStereochemistry(mol)
     atoms = list(mol.GetAtoms())
@@ -194,12 +265,14 @@ def enumerate_isomers(molecule):
         raise ValueError("This search supports neutral, closed-shell molecules with C, H, N, O, divalent S and halogens at their usual valences. Choose an unlabelled molecule.")
     for atom in atoms:
         atom.SetAtomMapNum(0)
-    results, complete = alternatives(mol)
+    results, complete = alternatives(mol, level=level)
     groups = {}
     for category, structures in results.items():
         group = []
         for i, smiles in enumerate(sorted(structures)):
             card = dict(smiles=smiles, name=COMMON_NAMES.get(smiles))
+            if level == "advanced":
+                card["warnings"] = strain_warnings(Chem.MolFromSmiles(smiles))
             if i < 6:
                 card["image"] = drawing(Chem.MolFromSmiles(smiles))
             group.append(card)
@@ -213,4 +286,8 @@ def enumerate_isomers(molecule):
     names = verified_names([card["smiles"] for card in missing])
     for card in missing:
         card["name"] = names.get(card["smiles"])
-    return dict(formula=CalcMolFormula(mol), parent=parent, complete=complete, groups=groups)
+    ring = Chem.MolFromSmarts("c1ccccc1")
+    single = any(sum(mol.GetAtomWithIdx(i).GetDegree()-2 for i in match) == 1
+                 for match in mol.GetSubstructMatches(ring))
+    return dict(formula=CalcMolFormula(mol), parent=parent, complete=complete, groups=groups,
+                level=level, aromatic=bool(aromatic_framework(mol)), monosubstituted=single)

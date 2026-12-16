@@ -132,7 +132,10 @@ function BondAnimation({step,steps,MechanismViewer,replaceStep}){
   };
   const notes=<>
     {sequence && <><h3>{stage.label}</h3>
-      <p>{reaction.evidence??(reaction.publication?"Reported":"Predicted")} · <MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></p>
+      <div className="activeProduct" aria-live="polite" aria-atomic="true">
+        <span>Step {stage.number} product · {reaction.evidence??(reaction.publication?"Reported":"Predicted")}</span>
+        <strong><MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></strong>
+      </div>
       </>}
     <strong>{linked(stage?.reagent??step.reagent)}</strong>
     <p>{linked(stage?.action??model.action??step.rationale)}</p>
@@ -258,10 +261,15 @@ function RouteLine({steps,current,onSelect,reasonId}){
   const Cell=onSelect?"button":"div";
   const structure=(index,src,formula,smiles,product=false)=>{
     const label="Step "+(index+1)+(product?" product":" input")+" · "+formula;
-    return <Cell className="lineCompound" aria-label={label}
+    const namedProduct=product && !!onSelect;
+    return <Cell className="lineCompound" aria-label={namedProduct?undefined:label}
+      data-product={namedProduct || undefined} data-active={namedProduct && current===index || undefined}
       onClick={onSelect && (()=>onSelect(index,product?"product":"input"))}>
-      <img src={src} alt={product?"Product structure":"Input structure"}/><span>{formula}</span>
-      {smiles && <span className="compoundHover" role="tooltip"><MoleculeName structure={smiles} fallback={formula}/></span>}
+      {namedProduct && <span className="productStep">Step {index+1} product</span>}
+      <img src={src} alt={namedProduct?"":product?"Product structure":"Input structure"}/>
+      {namedProduct && <strong className="productName"><MoleculeName structure={smiles} fallback=""/></strong>}
+      <span>{formula}</span>
+      {!namedProduct && smiles && <span className="compoundHover" role="tooltip"><MoleculeName structure={smiles} fallback={formula}/></span>}
     </Cell>;
   };
   return <div className="routeLine" role="group" aria-label="All reaction steps" ref={strip}>

@@ -20,6 +20,7 @@ function Structure({card,label}){
   return <figure className="isomerStructure">
     {card.image?<img src={card.image} alt={"Bond-line structure of "+(card.name??label)}/>:<span className="drawingPlaceholder">Preparing drawing…</span>}
     <figcaption>{name}</figcaption>
+    {card.warnings?.map(message=><small className="strainWarning" key={message}>{message}</small>)}
     {card.smiles && <>
       <button type="button" onClick={()=>{setOpen(true);dialog.current.showModal();}}>View in 3D</button>
       <dialog ref={dialog} className="isomerModel" aria-label="Isomer model" onClose={()=>setOpen(false)}>
@@ -34,21 +35,23 @@ export default function StructuralIsomers({initial="",build}){
   const [value,setValue]=useState(initial),[generated,setGenerated]=useState(!!initial);
   const [result,show]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [active,select]=useState("chain"),[page,setPage]=useState(0);
+  const [level,setLevel]=useState("alevel");
   const pending=useRef(null);
   useEffect(()=>()=>pending.current?.abort(),[]);
-  async function find(input,mode,example){
+  async function find(input,mode,example,searchLevel=level){
     pending.current?.abort();
     const request=new AbortController();
     pending.current=request;
     setBusy(true);setError("");
     try{
       const response=await fetch("/api/stereo",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({a:input,b:"",mode}),signal:request.signal});
+        body:JSON.stringify({a:input,b:"",mode,level:searchLevel}),signal:request.signal});
       const data=await response.json();
       if(!response.ok || data.error)throw Error(data.error??"The isomer search could not finish.");
       if(request.signal.aborted)return;
       setPage(0);
       if(data.groups){
+        setLevel(data.level);
         if(example){
           data.groups[example.id].sort((a,b)=>Number(b.smiles===example.partner)-Number(a.smiles===example.partner));
         }
@@ -61,15 +64,29 @@ export default function StructuralIsomers({initial="",build}){
   function tryExample(input,mode,example){
     setValue(input);setGenerated(true);find(input,mode,example);
   }
-  function reset(){show(null);setError("");}
+  function reset(){pending.current?.abort();setBusy(false);show(null);setError("");}
   const total=result?.groups && Object.values(result.groups).reduce((n,group)=>n+group.length,0);
   const selected=categories.find(c=>c.id===active);
   const cards=result?.groups?.[active]??result?.forms??[];
+  const modes=<div className="isomerModes">
+    <div role="group" aria-label="Isomer search mode">
+      {[["alevel","A-level"],["advanced","Advanced"]].map(([id,label])=>
+        <button key={id} type="button" aria-pressed={level===id} disabled={busy}
+          onClick={()=>{
+            if(id===level)return;
+            if(result?.groups)find(result.parent.smiles,"constitutional",null,id);
+            else setLevel(id);
+          }}>{label}</button>)}
+    </div>
+    <span>{level==="alevel"?"Keeps aromatic ring systems and filters out selected strained structures and extra rings.":
+      "Explores theoretical structures with the same formula. Even unflagged structures may be unstable."}</span>
+  </div>;
   return <section className="isomerWorkspace structuralLab">
     {!result && <>
       <h2>Structural isomerism</h2>
       <p>Structural or <strong>constitutional isomers</strong> have the same molecular formula, but their atoms are bonded in a different order.</p>
       <form onSubmit={e=>{e.preventDefault();find(value,"constitutional");}}>
+        {modes}
         <fieldset disabled={busy} className="isomerEntry">
           <MoleculeInput label="Molecule" onBuild={build} onPlace={smiles=>{setGenerated(true);setValue(smiles);setError("");}} generated={generated} value={value} required
             placeholder="Enter an IUPAC name or SMILES" maxLength={160}
@@ -95,18 +112,22 @@ export default function StructuralIsomers({initial="",build}){
     {result && <>
       <ResultHeader title={(result.groups?"Structural isomers":"Tautomers")+" · "+formulaText(result.formula)}
         action="Check another molecule" onEdit={reset}/>
+      {result.groups && modes}
       {result.groups && <div className="isomerComparison">
         <div className="isomerReference"><h3>Entered molecule</h3><Structure card={result.parent} label="Entered molecule"/>
-          <p>{result.complete?total+" other "+(total===1?"connectivity":"connectivities"):total+" distinct alternatives found · partial search"}</p>
+          <p>{total} {level==="alevel"?"A-level":"theoretical"} {total===1?"alternative":"alternatives"}{!result.complete?" found · partial search":""}</p>
           <button type="button" disabled={busy} onClick={()=>find(value,"tautomers")}>View tautomeric forms</button>
         </div>
         <div className="isomerGallery">
+          {result.monosubstituted && <p className="symmetryNote">All six positions on an unsubstituted benzene ring are equivalent. Moving a single substituent around that ring gives the same molecule, so there are no ortho, meta or para alternatives for that group alone.</p>}
+          {result.aromatic && !result.monosubstituted && level==="alevel" && <p className="symmetryNote">The aromatic ring system stays intact. Positions related by symmetry count only once.</p>}
+          {total===0 && result.complete && <p>No other structures match the {level==="alevel"?"A-level":"Advanced"} rules.{level==="alevel" && " Switch to Advanced to search the full formula."}</p>}
           <div className="categoryChoices" role="group" aria-label="Isomer categories">{categories.map(c=>
             <button type="button" key={c.id} aria-pressed={active===c.id} onClick={()=>{select(c.id);setPage(0);}}>
               {c.name} <b>{result.groups[c.id].length}{!result.complete?"+":""}</b>
             </button>)}</div>
-          <p>{selected.description}</p>
-          {!cards.length && <p>{result.complete?"No isomers in this category.":"No matches in this category within the search limit."}</p>}
+          {total>0 && <p>{selected.description}</p>}
+          {!cards.length && (total>0 || !result.complete) && <p>{result.complete?"No isomers in this category.":"No matches in this category within the search limit."}</p>}
           <Gallery cards={cards} page={page} setPage={setPage}/>
         </div>
       </div>}
@@ -114,6 +135,8 @@ export default function StructuralIsomers({initial="",build}){
         <Gallery cards={cards} page={page} setPage={setPage}/></>}
       {result.groups && <details className="isomerCounting" open={!result.complete}>
         <summary>How the structures are counted</summary>
+        {level==="alevel"?<p>A-level keeps the same aromatic ring framework. It allows up to one independent ring or as many as the input already has, whichever is greater. It omits triple bonds and consecutive double bonds in rings smaller than eight atoms, double bonds in three- and four-membered rings, and selected bridgehead double bonds. These teaching filters can exclude real compounds.</p>:
+          <p>Advanced allows changes to the aromatic framework and ring count. Warnings highlight common sources of angle strain. A drawing alone cannot establish whether a compound can be isolated.</p>}
         {!result.complete && <p>This is a partial search. Each count is a lower bound for this formula.</p>}
         <p>The search enumerates connected, neutral structures with ordinary valences. It counts each connectivity once and excludes the entered molecule. Rotations and stereoisomers share a connectivity. Some valence-valid candidates may be short-lived.</p>
         <p>Each structure is compared with the entered molecule. When several features change, the grouping checks ring count first, then functional groups, then the carbon skeleton. Remaining differences are positional. The separate tautomer view can include structures from these groups.</p>

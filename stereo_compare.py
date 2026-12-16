@@ -50,7 +50,7 @@ def compare(data):
             images[smiles]=drawing(mol)
         return dict(images=images)
     if data.get("mode")=="constitutional":
-        return enumerate_isomers(resolve(data["a"]))
+        return enumerate_isomers(resolve(data["a"]), data.get("level","alevel"))
     if data.get("mode")=="tautomers":
         mol=resolve(data["a"])
         return dict(formula=CalcMolFormula(mol),forms=[dict(smiles=Chem.MolToSmiles(m),image=drawing(m)) for m in tautomers(mol)])

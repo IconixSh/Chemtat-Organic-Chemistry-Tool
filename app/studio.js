@@ -37,6 +37,20 @@ export function Tool({name,label,active,onClick,disabled}){
   return <button type="button" className="studioTool" title={label} aria-label={label} aria-pressed={active} onClick={onClick} disabled={disabled}><Glyph name={name}/></button>;
 }
 
+export function ViewerTools({children,className="studioRail"}){
+  const [expanded,setExpanded]=useState(true);
+  const label=expanded?"Collapse viewer controls":"Expand viewer controls";
+  return <div className={className} role="group" aria-label="Canvas tools">
+    <button type="button" className="studioTool railToggle" title={label} aria-label={label}
+      aria-expanded={expanded} onClick={()=>setExpanded(open=>!open)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    </button>
+    {expanded && children}
+  </div>;
+}
+
 // Keep the toolbar outside the SVG so picking and dragging still use the
 // model's own coordinate system, including when the view is magnified.
 export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=true}){
@@ -61,7 +75,7 @@ export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=tr
     return ()=>node.removeEventListener("wheel",wheel);
   },[change]);
   return <div className="modelBoard" data-grid={grid} data-labels={labels}>
-    <div className="studioRail" role="group" aria-label="Canvas tools">
+    <ViewerTools>
       <Tool name="plus" label="Zoom in" disabled={value>=3} onClick={()=>change(Math.min(3,value+.25))}/>
       {extraTools && <input className="railZoom" aria-label="Zoom" type="range" min=".5" max="3" step=".05" value={value} onChange={e=>change(+e.target.value)}/>}
       <Tool name="minus" label="Zoom out" disabled={value<=.5} onClick={()=>change(Math.max(.5,value-.25))}/>
@@ -71,13 +85,13 @@ export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=tr
       <Tool name="grid" label="Graph paper" active={grid} onClick={()=>showGrid(!grid)}/>
       <Tool name="labels" label="Atom symbols" active={labels} onClick={()=>showLabels(!labels)}/>
       {extraTools}
-    </div>
+    </ViewerTools>
     <div ref={paper} className="modelPaper" data-pan={allowPan && pan} style={{"--magnification":zoom==null?value:1}}><PanMode.Provider value={allowPan && pan}>{children}</PanMode.Provider></div>
   </div>;
 }
 
 export function StudioRail({command,projection,layers,toggle}){
-  return <div className="studioRail" role="group" aria-label="Canvas tools">
+  return <ViewerTools>
     <Tool name="plus" label="Zoom in" disabled={projection} onClick={()=>command.current?.(.8)}/>
     <Tool name="minus" label="Zoom out" disabled={projection} onClick={()=>command.current?.(1.25)}/>
     <Tool name="fit" label="Reset 3D view" disabled={projection} onClick={()=>{if(layers.pan)toggle("pan");command.current?.(0);}}/>
@@ -85,5 +99,5 @@ export function StudioRail({command,projection,layers,toggle}){
     <span/>
     {[["grid","Graph paper"],["labels","Atom symbols"],["layers","Reaction halos"],["panel","Step inspector"]].map(([name,label])=>
       <Tool key={name} name={name} label={label} active={layers[name]} disabled={projection && name==="layers"} onClick={()=>toggle(name)}/>)}
-  </div>;
+  </ViewerTools>;
 }

@@ -3,7 +3,7 @@ import {useEffect, useRef, useState} from "react";
 import {createOpticsScene} from "./optics-scene";
 import {samples,sampleAngle,signedAngle,pathDm,concentration,transmissionAmplitude} from "./polarimetry.mjs";
 import dynamic from "next/dynamic";
-import {Tool} from "./studio";
+import {Tool,ViewerTools} from "./studio";
 const BondInspector=dynamic(()=>import("./bond-inspector"),{ssr:false});
 
 function AnalyzerDial({angle,rotation}){
@@ -44,10 +44,10 @@ export default function StereoDemo() {
         <div ref={host} className="opticsScene" role="img" aria-label={close?
           "Rotatable ball-and-stick model of "+sample.name:
           "Optical bench. The light beam travels from the source through the polarizer, sample cell and rotating analyzer to the screen. Labels identify the sample molecule, analyzer transmission axis and bench rail."}/>
-        <div className="opticsZoom">
+        <ViewerTools className="opticsZoom">
           <Tool name="plus" label="Zoom in" onClick={()=>scene.current.zoom(.8)}/>
           <Tool name="minus" label="Zoom out" onClick={()=>scene.current.zoom(1.25)}/>
-        </div>
+        </ViewerTools>
       </div>
       <div className="opticsActions">
         <button onClick={()=>setClose(!close)}>{close?"Return to optical bench":"Inspect molecule"}</button>

@@ -34,6 +34,14 @@
 .studioSequence .routeLine {box-shadow:none;background:#eaf0f4;padding:10px 14px;gap:8px;border-radius:8px;scrollbar-color:#8a9cad transparent}
 .studioSequence .routeLine .lineCompound {background:white;border:1px solid #cdd9e1;border-radius:7px;color:#28394c;font:600 14px "Segoe UI",sans-serif;box-shadow:0 2px 3px #25446909}
 .studioSequence .lineCompound img {height:clamp(52px,8.2dvh,100px)}
+.studioSequence .routeLine .lineCompound[data-product]{flex-basis:142px;font-size:12px;color:#43536a}
+.studioSequence .lineCompound[data-product] img{height:clamp(44px,6.4dvh,84px);margin:2px auto}
+.studioSequence .lineCompound .productStep{display:block;color:#096b62;font-weight:600}
+.studioSequence .lineCompound .productName{display:block;font-size:14px;line-height:1.2;color:#152039;margin-bottom:3px}
+.studioSequence .routeLine .lineCompound[data-active]{border-color:#16837b;box-shadow:inset 0 -3px #16837b}
+.studioSequence .activeProduct{margin:10px 0 16px;border-left:3px solid #65eadb;padding-left:10px;overflow-wrap:anywhere}
+.studioSequence .activeProduct span{display:block;color:#b7cbe7;font-size:13px}
+.studioSequence .stageNotes .activeProduct strong{display:block;color:white;font-size:17px;line-height:1.3;margin-top:3px}
 .studioSequence .routeLine .lineArrow {color:#0e756c;border-radius:6px;padding:3px;grid-template-rows:1fr 13px 1fr}
 .studioSequence .lineArrow small {font:500 12px/1.2 "Segoe UI",sans-serif;margin:0;color:#475568}
 .studioSequence .lineArrow strong {font-size:15px}

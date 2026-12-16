@@ -75,7 +75,8 @@ NAMES.update({"ethanoic acid":"CC(=O)O", "ethanal":"CC=O", "propanone":"CC(=O)C"
               "propanal":"CCC=O", "propanoic acid":"CCC(=O)O", "propene":"CC=C",
               "ethene":"C=C", "ethyne":"C#C", "ethyl ethanoate":"CCOC(=O)C",
               "ethyl acetate":"CCOC(=O)C", "2-bromopropane":"CC(Br)C", "1-bromopropane":"CCCBr"})
-NAMES.update({"bromobenzene":"Brc1ccccc1","phenylboronic acid":"OB(O)c1ccccc1",
+NAMES.update({"bromobenzene":"Brc1ccccc1","chlorobenzene":"Clc1ccccc1","phenol":"Oc1ccccc1",
+              "phenoxide":"[O-]c1ccccc1","benzyne":"c1ccccc#1","phenylboronic acid":"OB(O)c1ccccc1",
               "biphenyl":"c1ccc(-c2ccccc2)cc1"})
 NAMES.update({"2-bromo-2,4-dimethylpentane":"CC(C)(Br)CC(C)C",
               "2,4-dimethylpent-2-ene":"CC(C)=CC(C)C",
@@ -119,6 +120,14 @@ def resolve(value):
 
 def layout(mol):
     copy=Chem.AddHs(Chem.Mol(mol))
+    # Standard embedding expects a linear alkyne. Use a planar benzene
+    # template for the schematic benzyne ring, keeping the atom indices.
+    if copy.GetNumAtoms()==10 and Chem.MolToSmiles(Chem.RemoveHs(copy))=="c1ccccc#1":
+        triple=next(b for b in copy.GetBonds() if b.GetBondType()==Chem.BondType.TRIPLE)
+        triple.SetBondType(Chem.BondType.AROMATIC)
+        triple.SetIsAromatic(True)
+        Chem.SanitizeMol(copy)
+        copy=Chem.AddHs(copy)
     params=AllChem.ETKDGv3()
     params.randomSeed=182
     if AllChem.EmbedMolecule(copy,params)<0:

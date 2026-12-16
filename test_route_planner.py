@@ -10,6 +10,32 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_haloarene_hydrolysis_and_proton_transfers(self):
+        for substrate,leaving in (("bromobenzene","Bromide"),("chlorobenzene","Chloride")):
+            with self.subTest(substrate=substrate):
+                step,=plan(dict(reactant=substrate,target="phenol",depth=1))["steps"]
+                self.assertEqual(step["product"],"Oc1ccccc1")
+                self.assertIn("pressure",step["reagent"])
+                stages=step["stages"]
+                self.assertEqual([s["model"]["productStructure"] for s in stages],
+                                 ["c1ccccc#1","[O-]c1ccccc1","Oc1ccccc1"])
+                self.assertIn(leaving,stages[0]["model"]["annotations"][0]["label"])
+                for stage in stages:
+                    model=stage["model"]
+                    self.assertTrue(model["reagentAtoms"])
+                    self.assertTrue(model["spatial"])
+                    self.assertNotIn(None,model["start"]+model["end"])
+                forward=plan(dict(mode="forward",reactant=substrate,condition="named-18"))
+                self.assertEqual([s["product"] for s in forward["outcomes"]],["Oc1ccccc1"])
+                self.assertFalse(search(substrate,"phenol",["hydroxide"],depth=1)["steps"])
+
+    def test_activated_aryl_hydrolysis_distinguishes_positions(self):
+        for start in ("O=[N+]([O-])c1ccccc1Cl","O=[N+]([O-])c1ccc(Cl)cc1"):
+            target=start.replace("Cl","O")
+            self.assertTrue(search(start,target,["snar-hydrolysis"],depth=1)["steps"])
+        self.assertFalse(search("O=[N+]([O-])c1cccc(Cl)c1","O=[N+]([O-])c1cccc(O)c1",
+                                ["snar-hydrolysis","named-18"],depth=1)["steps"])
+
     def test_names_for_route_and_forward_scenes(self):
         model=dict(participants=[dict(structure="CCO"),dict(label="Catalyst")],productStructure="CC=O")
         step=dict(name="Unverified user text",product="Unknown",stages=[dict(model=model)])
