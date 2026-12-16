@@ -7,7 +7,7 @@ import {aromaticCaption} from "./aromatic-bonds";
 const BondInspector=dynamic(()=>import("./bond-inspector"),{ssr:false});
 
 
-export default function BuilderModel({mol,anchor,select,attach,busy,flyIn=false,preview=false}){
+export default function BuilderModel({mol,anchor,select,attach,busy,flyIn=false,preview=false,horizontalTools=false}){
   const [zoom,setZoom]=useState(1);
   const [hydrogens,showHydrogens]=useState(true),[hover,highlight]=useState(null);
   const [inspection,inspect]=useState(null);
@@ -51,7 +51,7 @@ export default function BuilderModel({mol,anchor,select,attach,busy,flyIn=false,
       onClick={()=>orbitalView?inspect(null):showBond(-2)}/>
   </>;
   return <><ModelBoard allowPan={!orbitalView} zoom={orbitalView?orbitalZoom:zoom} setZoom={orbitalView?setOrbitalZoom:setZoom}
-    onReset={()=>resetView(v=>v+1)} extraTools={tools}>
+    onReset={()=>resetView(v=>v+1)} extraTools={tools} horizontalTools={horizontalTools}>
   {orbitalView?(orbitalGeometry.bonds.length?
     <BondInspector key={resetKey} geometry={orbitalGeometry} selection={inspection.index} onSelect={showBond} zoom={orbitalZoom}/>:
     <p className="noOrbitals">All bonds involve hydrogen. Turn on Hydrogens to see their orbitals.</p>):

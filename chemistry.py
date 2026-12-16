@@ -1,31 +1,25 @@
+import json
+from pathlib import Path
+
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
-SOLVENTS = {
-    "Water": {"eps": 80.1, "type": "polar_protic"},
-    "Methanol": {"eps": 32.6, "type": "polar_protic"},
-    "Ethanol": {"eps": 24.6, "type": "polar_protic"},
-    "Acetone": {"eps": 20.7, "type": "polar_aprotic"},
-    "DMSO": {"eps": 47.2, "type": "polar_aprotic"},
-    "Acetonitrile": {"eps": 37.5, "type": "polar_aprotic"},
-    "Ether": {"eps": 4.33, "type": "nonpolar"},
-    "Hexane": {"eps": 1.89, "type": "nonpolar"}
-}
-
-NUCLEOPHILES = ["Ammonia", "Hydroxide", "Cyanide", "Chloride", "Bromide", "Iodide", "Methanol", "Ethanol", "Water"]
+INPUTS = json.loads(Path(__file__).with_name("predictor_inputs.json").read_text(encoding="utf-8"))
+SOLVENTS = INPUTS["solvents"]
+NUCLEOPHILES = list(INPUTS["donors"])
 TEMPERATURES = ["Low", "Normal", "High"]
+FALLBACK_NUCS = {name.lower(): entry["smiles"] for name, entry in INPUTS["donors"].items()}
 
-FALLBACK_NUCS = {
-    "ammonia": "N",
-    "hydroxide": "[OH-]",
-    "cyanide": "[C-]#N",
-    "chloride": "[Cl-]",
-    "bromide": "[Br-]",
-    "iodide": "[I-]",
-    "water": "O",
-    "methanol": "CO",
-    "ethanol": "CCO"
-}
+
+def input_name(group, text):
+    value = text.strip().replace("−", "-").replace("⁻", "-")
+    for name, entry in INPUTS[group].items():
+        if value.lower() == name.lower() or any(value.lower() == alias.lower() for alias in entry["aliases"]):
+            return name
+        if len(value) > 1 and value == entry["smiles"]:
+            return name
+    return None
+
 
 # ------------------ Helpers ------------------
 def best_leaving_group(mol):
@@ -135,18 +129,27 @@ def library_donor(smiles):
     """Resolve one modeled donor, retaining the charge of the active ion."""
     if not isinstance(smiles,str) or not 0<len(smiles)<=512:
         raise ValueError("Choose a nucleophile structure from the library.")
-    mol=Chem.MolFromSmiles(smiles)
+    parser = Chem.SmilesParserParams()
+    parser.parseName = False
+    mol = Chem.MolFromSmiles(smiles, parser)
     if mol is None or mol.GetNumAtoms()>80:
         raise ValueError("The nucleophile must have a valid structure of up to 80 atoms.")
     fragments=[m for m in Chem.GetMolFrags(mol,asMols=True)
                if Chem.MolToSmiles(m) not in ("[Na+]","[K+]","[Li+]")]
     if len(fragments)!=1:
         raise ValueError("Select a single donor or its sodium, potassium or lithium salt.")
-    mol=fragments[0]
-    known=Chem.MolToSmiles(mol)
-    if known in FALLBACK_NUCS.values():
-        idx=next((a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge()<0 or a.GetSymbol() in ("O","N")),0)
-        return mol,idx
+    ion = fragments[0]
+    if mol.GetNumAtoms() != ion.GetNumAtoms() and (Chem.GetFormalCharge(mol) or Chem.GetFormalCharge(ion) != -1):
+        raise ValueError("Use a balanced salt with one negative donor and one positive counterion.")
+    mol = ion
+    if any(a.GetNumRadicalElectrons() or a.GetAtomicNum() not in (6,7,8,9,16,17,35,53)
+           or a.GetFormalCharge() not in (-1,0) for a in mol.GetAtoms()) or Chem.GetFormalCharge(mol) < -1:
+        raise ValueError("Use a neutral or singly negative donor without radicals or metal centres.")
+    known = Chem.MolToSmiles(mol)
+    if known in ("[Cl-]", "[Br-]", "[I-]", "[OH-]", "[SH-]", "[C-]#N"):
+        return mol, next(a.GetIdx() for a in mol.GetAtoms() if a.GetFormalCharge() == -1)
+    if known in ("N", "O"):
+        return mol, 0
     patterns=["[O-,S-;X1;!$(*~[C,S,P]=[O,S])]","[N;X3;+0;!$(N~[C,S,P]=[O,N,S]);!$(N~[!#6])]","[O,S;X2;H1;+0;!$(*~C=[O,S])]"]
     patterns.append("[O-;X1;$([O-]C(=O)[#6])]")
     sites=set()
@@ -154,7 +157,14 @@ def library_donor(smiles):
         sites.update(i for (i,) in mol.GetSubstructMatches(Chem.MolFromSmarts(pattern)))
     if len(sites)!=1 or any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
         raise ValueError("This model needs one identifiable donor site, such as an amine, alcohol, alkoxide or thiolate. Select a different library entry.")
-    return mol,sites.pop()
+    idx = sites.pop()
+    site = mol.GetAtomWithIdx(idx)
+    if (site.GetFormalCharge() != Chem.GetFormalCharge(mol)
+            or any(n.GetAtomicNum() != 6 for n in site.GetNeighbors())
+            or (sum(a.GetAtomicNum() in (7,8,16) for a in mol.GetAtoms()) > 1
+                and not mol.HasSubstructMatch(Chem.MolFromSmarts("[O-]C(=O)[#6]")))):
+        raise ValueError("The model needs a single unambiguous donor site.")
+    return mol, idx
 
 
 def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None):

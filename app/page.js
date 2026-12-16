@@ -1,5 +1,6 @@
 "use client";
 import FullscreenButton from "./fullscreen-button";
+import inputs from "../predictor_inputs.json";
 import {SchemeStructure} from "./structure-drawing";
 import {chemicalText,referenceIndex} from "./chemical-references";
 import {MoleculeInput,MoleculeName,MoleculePlacement,rememberNames} from "./molecule-name";
@@ -27,18 +28,27 @@ const BondInspector = dynamic(() => import("./bond-inspector"), {ssr:false});
 
 const initial = {substrate:"CCBr",generatedSubstrate:true, nucleophile:"Hydroxide", solvent:"DMSO", strength:"strong", temperature:"Normal"};
 const options = {
-  nucleophile:["Ammonia","Hydroxide","Cyanide","Chloride","Bromide","Iodide","Methanol","Ethanol","Water"],
-  solvent:["Water","Methanol","Ethanol","Acetone","DMSO","Acetonitrile","Ether","Hexane"],
+  nucleophile:Object.keys(inputs.donors),
+  solvent:Object.keys(inputs.solvents),
   strength:["weak","auto","strong"], temperature:["Low","Normal","High"]
 };
+
+function lookupInput(entries,raw){
+  const text=raw.trim().replace(/[−⁻]/g,"-");
+  return Object.keys(entries).find(name=>{
+    const {smiles,aliases}=entries[name];
+    return (text.length>1 && smiles===text) || [name,...aliases].some(alias=>alias.toLowerCase()===text.toLowerCase());
+  });
+}
 
 function useSchemeDrawings(form,active){
   const [images,setImages]=useState({});
   const raw=form.substrate.trim();
   const substrate=images["substrate:"+raw.toLowerCase()] && /(?:chloro|bromo|iodo)\w+ane$/i.test(raw)?raw.toLowerCase():raw;
-  const nuc=form.nucleophile.trim().toLowerCase(),sol=form.solvent.trim().toLowerCase();
-  const donor=form.nucleophileSmiles || (options.nucleophile.some(n=>n.toLowerCase()===nuc)?"":form.nucleophile.trim());
-  const medium=options.solvent.some(s=>s.toLowerCase()===sol)?"":form.solvent.trim();
+  const nuc=(lookupInput(inputs.donors,form.nucleophile)||"").toLowerCase();
+  const sol=(lookupInput(inputs.solvents,form.solvent)||"").toLowerCase();
+  const donor=form.nucleophileSmiles || (nuc?"":form.nucleophile.trim());
+  const medium=sol?"":form.solvent.trim();
   const ids={substrate:substrate && "substrate:"+substrate,
     nucleophile:donor?"donor:"+donor:nuc && "nucleophile:"+nuc,
     solvent:medium?"medium:"+medium:sol && "solvent:"+sol};
@@ -62,7 +72,7 @@ function useSchemeDrawings(form,active){
     },catalog?0:260);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[active,substrate,donor,medium,catalog]);
-  return {images,ids,unsupported:{nucleophile:!!donor && !form.nucleophileSmiles,solvent:!!medium}};
+  return {images,ids,unsupported:{nucleophile:false,solvent:!!medium}};
 }
 
 function ConditionSlider({label,values,value,onChange}){
@@ -340,17 +350,16 @@ export default function Page(){
   async function predict(e){
     e.preventDefault();
     const request={...form,includeScoredPaths:true};
-    for(const key of ["nucleophile","solvent"]){
-      if(key==="nucleophile" && form.nucleophileSmiles)continue;
-      const match=options[key].find(v=>v.toLowerCase()===form[key].trim().toLowerCase());
-      if(!match){setError("Choose a supported "+conditionLabels[key].toLowerCase()+" from the suggestions."+(key==="nucleophile"?" You can also choose a donor from the chemical library.":""));return;}
-      request[key]=match;
+    if(!solventRef){
+      setError("Choose a listed pure solvent with a known dielectric constant. Mixtures are not supported.");
+      return;
     }
     setBusy(true);setError("");setResult(null);
     try{const response=await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
       const data=await response.json();if(!response.ok)throw Error(data.error||"Prediction failed.");setResult(data);
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
+  const solventRef=inputs.solvents[lookupInput(inputs.solvents,form.solvent)];
   const {images,ids,unsupported}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
   const conditionLabels={nucleophile:donorLabel,strength:donorLabel+" strength",solvent:"Solvent",temperature:"Temperature"};
@@ -392,8 +401,9 @@ export default function Page(){
   <SchemeStructure src={images[ids.substrate]} pending={!!ids.substrate} label="Substrate"/>
   </div>
   <div className="schemeConditions">
-  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><label>{conditionLabels[key]}
-    <input type="search" required maxLength={160} autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={"Choose "+conditionLabels[key].toLowerCase()}
+  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><label><span className="conditionHeading">{conditionLabels[key]}
+    {key==="solvent" && solventRef && <small title="Dielectric constant of the pure solvent at the reference temperature. The temperature slider does not change this value.">εᵣ = {solventRef.eps} at {solventRef.temperature} °C</small>}</span>
+    <input aria-label={conditionLabels[key]} type="search" required maxLength={160} autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={key==="solvent"?"Solvent name or abbreviation":"Name, ion or SMILES"}
       onFocus={e=>e.target.select()} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}/>
     <datalist id={"predict-"+key}>{options[key].map(v=><option key={v} value={v}/>)}</datalist>
   </label><SchemeStructure src={images[ids[key]]} pending={!!ids[key]} label={conditionLabels[key]} unsupported={unsupported[key]}/></div>)}

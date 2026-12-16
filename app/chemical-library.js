@@ -65,7 +65,7 @@ function MoleculeProfile({entry,sendToWorkspace}){
       <dt>Sources</dt><dd>{entry.sources.map(s=><div key={s.name}>{s.url?<a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>:s.name}</div>)}</dd>
     </dl>
     <div className="focusModel">
-      {model?<BuilderModel mol={model} flyIn/>:
+      {model?<BuilderModel mol={model} flyIn horizontalTools/>:
         <p role="status">{error || (entry.smiles?"Preparing model...":"No structure is available for this record.")}</p>}
     </div>
     <div className="profileActions">

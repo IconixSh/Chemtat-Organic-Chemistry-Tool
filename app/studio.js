@@ -37,7 +37,7 @@ export function Tool({name,label,active,onClick,disabled}){
   return <button type="button" className="studioTool" title={label} aria-label={label} aria-pressed={active} onClick={onClick} disabled={disabled}><Glyph name={name}/></button>;
 }
 
-export function ViewerTools({children,className="studioRail"}){
+export function ViewerTools({children,className="studioRail",horizontal=false}){
   const [expanded,setExpanded]=useState(true);
   const label=expanded?"Collapse viewer controls":"Expand viewer controls";
   return <div className={className} role="group" aria-label="Canvas tools">
@@ -47,13 +47,13 @@ export function ViewerTools({children,className="studioRail"}){
         <path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     </button>
-    {expanded && children}
+    {horizontal?<div className="railItems" inert={!expanded}>{children}</div>:expanded && children}
   </div>;
 }
 
 // Keep the toolbar outside the SVG so picking and dragging still use the
 // model's own coordinate system, including when the view is magnified.
-export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=true}){
+export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=true,horizontalTools=false}){
   const [pan,setPan]=useState(false);
   const [grid,showGrid]=useState(true);
   const [labels,showLabels]=useState(true);
@@ -75,7 +75,7 @@ export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=tr
     return ()=>node.removeEventListener("wheel",wheel);
   },[change]);
   return <div className="modelBoard" data-grid={grid} data-labels={labels}>
-    <ViewerTools>
+    <ViewerTools horizontal={horizontalTools}>
       <Tool name="plus" label="Zoom in" disabled={value>=3} onClick={()=>change(Math.min(3,value+.25))}/>
       {extraTools && <input className="railZoom" aria-label="Zoom" type="range" min=".5" max="3" step=".05" value={value} onChange={e=>change(+e.target.value)}/>}
       <Tool name="minus" label="Zoom out" disabled={value<=.5} onClick={()=>change(Math.max(.5,value-.25))}/>

@@ -83,13 +83,15 @@
 .reactionEntry{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(80px,.6fr);align-items:center;column-gap:clamp(18px,3vw,52px)}
 @media(min-width:801px){
   .reactionEntry{min-height:calc(100dvh - 190px);grid-template-rows:minmax(calc(50dvh - 120px),max-content) auto 1fr}
-  .reactionInputs{grid-row:1/4}
-  .reactionEntry .reactionInputs .schemeDrawing{height:clamp(126px,23dvh,295px)}
+  .reactionInputs{display:contents}
+  .reactionInputs>.schemeMaterial:first-child{grid-area:1/1;align-self:end}
+  .reactionInputs>.schemeMaterial:last-child{grid-area:3/1;align-self:start}
+  .reactionInputs::before{content:"+";grid-area:2/1;text-align:center;color:#546684;font:400 26px/1.5 var(--font-text)}
+  .reactionEntry .reactionInputs .schemeDrawing{height:clamp(100px,calc(50dvh - 225px),295px)}
 }
 .reactionInputs{grid-area:1/1/3/2;align-self:start;min-width:0}
 .reactionMiddle{display:contents}
 .reactionInputs .moleculeField{margin:0}
-.reactionInputs .schemeMaterial+.schemeMaterial::before{content:"+";display:block;text-align:center;color:#546684;font:400 26px/1.5 var(--font-text)}
 .workspace.studio .reactionInputs input{height:44px}
 .reactionEntry .reagentGroups{grid-area:1/2;grid-template-columns:minmax(0,1fr);gap:14px;align-self:end}
 .studio .reactionMiddle fieldset.reagentGroup{margin:0;padding:0 0 4px;border:0;min-width:0}
@@ -129,6 +131,7 @@
 @media(max-width:800px){
  .reactionEntry{grid-template-columns:minmax(0,1fr) 58px;column-gap:20px}
  .reactionInputs{grid-area:1/1/2/3}
+ .reactionInputs .schemeMaterial+.schemeMaterial::before{content:"+";display:block;text-align:center;color:#546684;font:400 26px/1.5 var(--font-text)}
  .reactionEntry .reagentGroups{grid-area:2/1/3/3;margin-top:18px}
  .reactionDirection{grid-area:3/1}
  .unknownProduct{grid-area:3/2}
@@ -438,7 +441,27 @@
 .moleculeProfile li+li{margin-top:8px}
 .moleculeProfile .searchFormula{font:22px var(--font-mono)}
 .focusModel{min-width:0;text-align:center}
-.workspace.studio .moleculeProfile .builderModel{height:clamp(380px,100dvh - 259px,800px);width:100%;background:transparent}
+.workspace.studio .moleculeProfile .modelBoard{grid-template-columns:minmax(0,1fr);grid-template-areas:"rail" "paper"}
+.workspace.studio .moleculeProfile .studioRail{
+  flex-flow:row wrap;justify-self:center;justify-content:center;max-width:100%;margin:6px 0
+}
+/* Keep the toggle anchored while the tool strip retracts toward it. */
+.workspace.studio .moleculeProfile .railItems{display:contents}
+.workspace.studio .moleculeProfile .railItems>span{width:1px;height:24px;margin:0 2px}
+.workspace.studio .moleculeProfile .studioRail{clip-path:inset(-10px round 9px);justify-content:flex-start}
+.workspace.studio .moleculeProfile .studioRail:has(.railItems[inert]){
+  clip-path:inset(0 calc(100% - 46px) calc(100% - 46px) 0 round 9px);
+  border-color:transparent;background:transparent;box-shadow:none
+}
+.workspace.studio .moleculeProfile .studioRail .railToggle{height:34px}
+.workspace.studio .moleculeProfile .studioRail .railToggle[aria-expanded=false]{background:white;border:1px solid #cbd6e6;box-shadow:0 2px 6px #20386716}
+.workspace.studio .moleculeProfile .railToggle svg{transform:rotate(-90deg)}
+.workspace.studio .moleculeProfile .railToggle[aria-expanded=true] svg{transform:rotate(90deg)}
+@media(prefers-reduced-motion:no-preference){
+  .workspace.studio .moleculeProfile .studioRail{transition:clip-path .2s ease}
+}
+.workspace.studio .moleculeProfile .railZoom{writing-mode:horizontal-tb;direction:rtl;width:clamp(64px,8vw,112px);height:24px}
+.workspace.studio .moleculeProfile .builderModel{height:clamp(320px,100dvh - 317px,800px);width:100%;background:transparent}
 .workspace.studio .moleculeProfile .modelPaper{background-color:transparent}
 .workspace.studio .moleculeProfile .modelBoard[data-grid=true] .modelPaper{background-image:none}
 .workspace.studio .moleculeProfile .modelBoard[data-grid=false] .modelPaper{background:white}
@@ -483,8 +506,10 @@
 }
 @media(max-width:900px){
   .searchLanding:has(.chemicalFields[data-idle=false]) .homeMolecules{opacity:.18}
-  .workspace.studio .moleculeProfile .railZoom{display:none}
-  .workspace.studio .moleculeProfile .studioRail{justify-content:center}
+}
+@media(max-width:540px),(min-width:901px) and (max-width:1040px){
+  .workspace.studio .moleculeProfile .studioRail{gap:1px}
+  .workspace.studio .moleculeProfile .railItems>span,.workspace.studio .moleculeProfile .railZoom{display:none}
 }
 
 .moleculeProfile .profileActions{min-width:0;max-height:calc(100dvh - 218px);overflow:auto}
@@ -571,6 +596,8 @@ main.chemHome,.workspace.studio{
 .schemeInputs,.schemeSettings{display:grid;align-items:center;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(170px,.65fr);gap:clamp(20px,3vw,48px)}
 .schemeInputs{flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr)}
 .schemeSubstrate,.schemeReagent{display:flex;flex-direction:column;gap:8px;min-width:0}
+.conditionHeading{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.conditionHeading small{font-size:.82rem;color:#344b78;font-weight:500;cursor:help}
 .schemeReagent:last-child{flex-direction:column-reverse}
 .schemeDrawing{height:clamp(80px,15dvh,180px);display:grid;place-items:center;position:relative;mix-blend-mode:multiply}
 .schemeDrawing img{display:block;position:absolute;width:100%;height:100%;object-fit:contain}

@@ -6,7 +6,7 @@ from urllib.request import urlopen
 
 from rdkit.Chem.Draw import rdMolDraw2D
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
-from chemistry import (Chem, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_leaving_group,
+from chemistry import (Chem, INPUTS, input_name, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_leaving_group,
                        alkene_preferences, elimination_products, has_benzene_ring, library_donor, model, score_substitution, products, substitution_rates)
 from trajectory import Trajectory
 from elimination_trajectory import EliminationTrajectory
@@ -42,10 +42,22 @@ def resolve_structure(name, *, local_only=False):
     return mol
 
 
-SOLVENT_STRUCTURES = {
-    "water":"O", "methanol":"CO", "ethanol":"CCO", "acetone":"CC(C)=O",
-    "dmso":"CS(=O)C", "acetonitrile":"CC#N", "ether":"CCOCC", "hexane":"CCCCCC",
-}
+SOLVENT_STRUCTURES = {name.lower(): entry["smiles"] for name, entry in SOLVENTS.items()}
+
+
+def resolve_donor(text, structure=None):
+    if structure is not None:
+        return library_donor(structure)
+    name = input_name("donors", text)
+    if name:
+        return library_donor(FALLBACK_NUCS[name.lower()])
+    if text.strip().lower() in ("n", "o", "s", "cl", "br", "i", "f", "cn", "oh"):
+        raise ValueError("Specify the charge, such as Br- or CN-, or enter the full molecule name.")
+    try:
+        mol = resolve_structure(text, local_only=True)
+    except ValueError as exc:
+        raise ValueError("Enter a recognised donor name, ion or SMILES with a single donor site.") from exc
+    return library_donor(Chem.MolToSmiles(mol))
 
 
 def common_substrates():
@@ -69,7 +81,13 @@ def scheme_drawings(data):
         if role + ":" + text in images:
             continue
         try:
-            images[role + ":" + text] = drawing(resolve_structure(text, local_only=True))
+            if role == "donor":
+                mol, _ = resolve_donor(text)
+            elif role == "medium" and (name := input_name("solvents", text)):
+                mol = Chem.MolFromSmiles(SOLVENTS[name]["smiles"])
+            else:
+                mol = resolve_structure(text, local_only=True)
+            images[role + ":" + text] = drawing(mol)
         except ValueError:
             images[role + ":" + text] = None
     return images
@@ -134,14 +152,17 @@ def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
 def calculate(data):
     mol = resolve_structure(data["substrate"])
     sub_smiles = Chem.MolToSmiles(mol)
-    donor_index=None
-    if data.get("nucleophileSmiles"):
-        donor,idx=library_donor(data["nucleophileSmiles"])
-        nuc_smiles=Chem.MolToSmiles(donor,rootedAtAtom=idx,canonical=False)
-        donor_index=0
-    else:
-        nuc_smiles = FALLBACK_NUCS[data["nucleophile"].lower()]
-    solvent, nuc_strength, temp = data["solvent"], data["strength"], data["temperature"]
+    solvent = input_name("solvents", data["solvent"])
+    if not solvent:
+        raise ValueError("Choose a pure solvent with a known dielectric constant from the suggestions.")
+    donor, idx = resolve_donor(data["nucleophile"], data.get("nucleophileSmiles"))
+    nuc_smiles = Chem.MolToSmiles(donor, rootedAtAtom=idx, canonical=False)
+    donor_index = 0
+    site = donor.GetAtomWithIdx(idx)
+    strong_base = (site.GetSymbol() == "O" and site.GetFormalCharge() == -1
+                   and all(n.GetHybridization() == Chem.HybridizationType.SP3 for n in site.GetNeighbors()))
+    can_deprotonate = site.GetSymbol() in ("O", "N", "S")
+    nuc_strength, temp = data["strength"], data["temperature"]
     pred, mol, _, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp)
     if pred is None:
         raise ValueError("Choose an alkyl halide or activated alcohol with a leaving group on an sp3 carbon, and a supported solvent. Aryl and vinylic halides require different chemistry.")
@@ -149,6 +170,10 @@ def calculate(data):
     mechanism = reaction if reaction in ("E1","E2") else data.get("mechanism", "Automatic")
     if mechanism not in ("Automatic", "E1", "E2"):
         raise ValueError("Select Automatic, E1 or E2.")
+    if mechanism == "E2" and not strong_base:
+        raise ValueError("For E2, choose a strong base such as hydroxide or ethoxide. Nucleophile strength alone does not establish basicity.")
+    if mechanism == "E1" and not can_deprotonate:
+        raise ValueError("Choose a supported proton acceptor such as water or an alcohol for E1.")
     candidates = []
     uncertainties = []
     center = best_leaving_group(mol).GetNeighbors()[0]
@@ -169,7 +194,7 @@ def calculate(data):
         uncertainties.append("Formation of an unstabilized primary or methyl carbocation is unfavorable. Any SN1 candidate here is especially uncertain.")
     unsupported_cation = not rates["sn1"]
     illustrative_sn1 = reaction == "SN1" and unsupported_cation
-    if (nuc_smiles in ("O","CO","CCO","N") or donor_index is not None and donor.GetAtomWithIdx(idx).GetFormalCharge()==0) and mechanism == "Automatic":
+    if site.GetFormalCharge() == 0 and mechanism == "Automatic":
         uncertainties.append("Substitution shows the immediate charged adduct. A donor bearing hydrogen can subsequently lose a proton.")
     if mechanism == "Automatic":
         for product, shift, score in products(sub_smiles,nuc_smiles,rearr=True,donor_index=donor_index):
@@ -188,7 +213,9 @@ def calculate(data):
                 raise ValueError("No ordinary elimination product is predicted. A double bond at this small bridged ring junction is too strained.")
             raise ValueError("Elimination requires an alkyl halide with a hydrogen on an adjacent sp3 carbon.")
         stabilized = bool(rates["sn1"])
-        paths = (["E1","E2"] if stabilized else ["E2"]) if mechanism=="Automatic" else [mechanism]
+        paths = [mechanism]
+        if mechanism == "Automatic":
+            paths = (["E1"] if stabilized and can_deprotonate else []) + (["E2"] if strong_base else [])
         for product in alkenes:
             for path in paths:
                 candidates.append((product,path,1))
@@ -198,7 +225,10 @@ def calculate(data):
         "polar_aprotic": "can leave anionic nucleophiles more available for SN2",
         "nonpolar": "provides little stabilization for separated ions",
     }[solvent_type]
-    context = f"{solvent} {solvent_reason}. "
+    ref = SOLVENTS[solvent]
+    context = f"{solvent} (εᵣ = {ref['eps']} at {ref['temperature']} °C) {solvent_reason}. "
+    if site.GetFormalCharge() < 0 and ref["eps"] < 10:
+        uncertainties.append("Ionic reagents may be poorly soluble or form tight ion pairs in this solvent. The model assumes the donor is available.")
     if nuc_strength == "strong":
         context += "The strong nucleophile setting favors SN2. "
     elif nuc_strength == "weak":
@@ -315,7 +345,8 @@ def calculate(data):
             r["productRank"]="Predicted major" if favored else "Predicted minor"
             r["rankReason"]=("Capture at the more stabilized modeled carbocation favors this connectivity."
                              if favored else "This capture competes with rearrangement to a more stabilized carbocation. The balance depends on trapping and migration rates.")
-    return dict(reactant=drawing(mol), scores=scores, explanations=explanations,rates=rates,
+    return dict(solventReference=dict(name=solvent, source=INPUTS["source"], **ref),
+                reactant=drawing(mol), scores=scores, explanations=explanations,rates=rates,
                 uncertainties=uncertainties, context=context, rows=rows)
 
 
