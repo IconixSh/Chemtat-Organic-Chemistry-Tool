@@ -36,7 +36,14 @@
 }
 .workspace.studio :is(.builder,.predictorGrid,.isomerWorkspace,.routePlanner,.moleculeSearch,.opticsLab) button.primary:hover:enabled{background:#1422be}
 .workspace.studio :is(.studioRail,.viewSwitch) button[aria-pressed=true],.workspace.studio .studioSequence .routeLine button[aria-current=step]{color:#1425bd;background:#e4ecff;border-color:#98aff5}
-.workspace.studio .plannerLibrary>summary{color:#1e31ba;border-top:1px solid #d6dfef;padding:14px 0 4px}
+.conversionLibrary{min-width:0;border-top:1px solid #d6dfef}
+.workspace.studio .conversionLibrary>summary{color:#1e31ba;padding:12px 0;font-weight:600;cursor:pointer}
+.conversionSearch{background:white;border:1px solid #ccd6ed;border-radius:10px;padding:12px 16px;color:#213754}
+.conversionSearch .chemicalResults{max-height:200px;overflow:auto}
+.conversionSearch .chemicalResults small{white-space:normal}
+.conversionSearch [draggable=true]{cursor:grab}
+.conversionSearch .chemicalFields{flex-wrap:wrap}
+.conversionSearch .chemicalLibrary{margin-top:6px}
 .workspace.studio :is(#planner-panel,#forward-panel):has(.routePlanner>form:not([hidden])){padding:0}
 .workspace.studio :is(#planner-panel,#forward-panel) .routePlanner>form:not([hidden]){
   max-width:none;margin:0;padding:18px clamp(20px,4vw,86px);background:none;border:0;box-shadow:none
@@ -44,11 +51,11 @@
 .workspace.studio :is(#planner-panel,#forward-panel) .routePlanner>form>fieldset{
   display:flex;flex-direction:column;min-height:calc(100dvh - 90px)
 }
-.studio #planner-panel .plannerFields{flex:1;grid-template-rows:1fr auto}
-.studio #planner-panel .conversionForm{grid-template-rows:auto 1fr auto auto;align-content:start}
+.studio #planner-panel .plannerFields{align-content:start;grid-template-rows:auto auto}
+.studio #planner-panel .conversionForm{align-content:start;gap:14px}
+.studio #planner-panel .conversionPair .schemeDrawing{height:clamp(110px,19dvh,240px)}
 .schemeMaterial{min-width:0}
 .schemeMaterial .schemeDrawing{margin-top:10px;height:clamp(105px,21dvh,240px)}
-.conversionPair .schemeDrawing{height:clamp(135px,29dvh,320px)}
 .conversionOptions .schemeDrawing{height:clamp(95px,15dvh,160px)}
 .conversionArrow{display:grid;gap:14px;justify-items:center;align-self:center}
 .conversionArrow .reactionDirection{grid-area:auto;width:100%}
@@ -75,19 +82,19 @@
 .conversionForm .reagentDrop{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:46px;border:1px dashed #94a5c4;border-radius:8px;background:white;padding:6px 12px;font-size:14px;cursor:pointer}
 .conversionForm .reagentDrop:hover{border-color:var(--p-accent)}
 .conversionForm [data-destination=ready]:is(.reagentDrop,.moleculeFieldControl),
-.conversionForm [data-destination=ready] .moleculeFieldControl{outline:2px dashed #7184ec;outline-offset:2px;border-radius:8px}
+:is(.conversionForm,.reactionInputs) [data-destination=ready] .moleculeFieldControl{outline:2px dashed #7184ec;outline-offset:2px;border-radius:8px}
 .conversionForm [data-destination=over].reagentDrop,
-.conversionForm [data-destination=over] .moleculeFieldControl{outline:3px solid var(--p-accent);outline-offset:2px;border-radius:8px}
+:is(.conversionForm,.reactionInputs) [data-destination=over] .moleculeFieldControl{outline:3px solid var(--p-accent);outline-offset:2px;border-radius:8px}
 .moleculeFieldControl{container-type:inline-size}
 .workspace.studio .moleculeFieldControl:has(.buildPrompt)>input{min-height:44px}
-.reactionEntry{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(80px,.6fr);align-items:center;column-gap:clamp(18px,3vw,52px)}
+.reactionEntry{display:grid;flex:none;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(80px,.6fr);align-items:center;column-gap:clamp(18px,3vw,52px)}
 @media(min-width:801px){
-  .reactionEntry{min-height:calc(100dvh - 190px);grid-template-rows:minmax(calc(50dvh - 120px),max-content) auto 1fr}
+  .reactionEntry{grid-template-rows:minmax(160px,max-content) auto minmax(115px,max-content)}
   .reactionInputs{display:contents}
   .reactionInputs>.schemeMaterial:first-child{grid-area:1/1;align-self:end}
   .reactionInputs>.schemeMaterial:last-child{grid-area:3/1;align-self:start}
   .reactionInputs::before{content:"+";grid-area:2/1;text-align:center;color:#546684;font:400 26px/1.5 var(--font-text)}
-  .reactionEntry .reactionInputs .schemeDrawing{height:clamp(100px,calc(50dvh - 225px),295px)}
+  .reactionEntry .reactionInputs .schemeDrawing{height:clamp(95px,16dvh,195px)}
 }
 .reactionInputs{grid-area:1/1/3/2;align-self:start;min-width:0}
 .reactionMiddle{display:contents}
@@ -142,6 +149,17 @@
 .reactionMiddle summary{font-size:14px;color:#263f9a}
 .reactionMiddle .chemicalLibrary{min-width:0;overflow-wrap:anywhere}
 .reactionMiddle .chemicalResults{max-height:205px;overflow:auto}
+#forward-panel .conversionLibrary{margin-top:16px}
+#forward-panel .conversionSearch .chemicalResults small{text-align:right;max-width:60%}
+@media(min-width:801px){
+  #forward-panel .conversionSearch .chemicalLibrary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+  #forward-panel .conversionSearch .chemicalLibrary>:is(.chemicalFields,small){grid-column:1/-1}
+  #forward-panel .conversionSearch .chemicalPreview{grid-column:2;grid-row:2/span 2;margin:0}
+}
+.workspace.studio .sendMolecule button.sendArrow{display:flex;align-items:center;width:100%;padding:0 12px;min-height:40px;color:var(--p-accent);background:transparent;border:0;border-radius:8px}
+.workspace.studio .sendMolecule button.sendArrow:enabled:hover{background:#eaf0ff;color:#1422be}
+.sendArrow::before{content:"";height:2px;flex:1;background:currentColor}
+.sendArrow::after{content:"";width:13px;height:13px;transform:rotate(45deg);border-top:2px solid;border-right:2px solid;margin-left:-16px}
 .reactionDirection{grid-area:2/2;position:relative;height:2px;background:#152039;margin-right:4px}
 .reactionDirection:after{content:"";position:absolute;right:0;top:50%;width:12px;height:12px;border-top:2px solid #152039;border-right:2px solid #152039;transform:translateY(-50%) rotate(45deg)}
 .unknownProduct{grid-area:2/3;text-align:center;color:#1c32d7;font:500 clamp(56px,6vw,82px)/.65 var(--font-text)}
@@ -163,10 +181,6 @@
 .workspace.studio .moleculeFieldControl .buildPrompt button:is(:hover,:focus-visible){background:var(--p-accent);color:white}
 @container (max-width:330px){.moleculeFieldControl .buildPrompt{font-size:12px;gap:3px}}
 @container (max-width:280px){.moleculeFieldControl .buildPrompt{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}}
-.plannerLibrary [draggable=true]{cursor:grab}
-.plannerLibrary [draggable=true]:active{cursor:grabbing}
-.plannerLibrary .placementHint{font-size:14px;color:#394965;min-height:24px}
-.plannerLibrary .placementHint button{border:0;background:none;color:var(--p-accent);text-decoration:underline;padding:2px 6px}
 @media(max-width:760px){
  .conversionPair,.conversionOptions{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
  .conversionPair .schemeMaterial,.conversionOptions .schemeMaterial{grid-column:1/-1}
@@ -294,6 +308,9 @@
 .workspace.studio .comparisonTools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 200px;color:#233756;margin:0}
 .studio .comparisonTools input{min-width:80px;flex:1}
 .workspace.studio .opticalBoard>.opticsActions small{color:#415473}
+.studio .mechanismCaption{margin-top:10px}
+.workspace.studio .mechanismCaption .teachingPoint{margin:0;padding:10px 14px;background:#f1f6fc;color:#172b46;border-left:3px solid #df7800}
+.workspace.studio .mechanismCaption p{margin:0;color:#213754;line-height:1.45}
 .studio .mechanismNotes{border-block:1px solid #53617a;padding:10px 0;margin-top:12px}
 .studio .mechanismNotes .checks{flex-wrap:wrap}
 .studio .mechanismNotes .checks label,.studio .mechanismNotes>small{color:#e1edf7}
@@ -398,7 +415,6 @@
   height:52px;font-size:16px;padding:0 18px;border-radius:10px
 }
 .chemicalLibrary .moreMatches{margin-top:12px}
-.plannerLibrary:has(.chemicalFields[data-idle=true]) .placementHint{display:none}
 .workspace.studio .chemicalLibrary:not(.moleculeSearch) .chemicalFields{
   padding:0;box-shadow:none;background:none;border:0;align-items:center
 }

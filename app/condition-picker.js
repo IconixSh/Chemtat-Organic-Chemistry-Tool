@@ -6,6 +6,10 @@ import library from "../library_entries.json";
 import {LiveDrawing} from "./structure-drawing";
 
 const individual=Object.entries(components).map(([formula,[name]])=>({id:"component:"+formula,name,formula}));
+export function libraryReagent(entry){
+  return individual.find(item=>normalize(item.name)===normalize(entry.name)) ??
+    choices.find(item=>item.id===entry.rules[0]);
+}
 function parts(condition){
   const tokens=(condition.reagentFormula??"").replace("BH₃·THF","BH₃ / THF").split(/\s*(?:→|\/|,)\s*/);
   if(/dry ether/i.test(condition.reagent))tokens.push("(C₂H₅)₂O");

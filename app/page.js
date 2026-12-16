@@ -375,6 +375,7 @@ function Results({result,embedded=true}){
       <FullscreenButton onClick={()=>openCamera()}/>
       {!immersive && timeline}
     </div>
+    {!immersive && <div className="mechanismCaption">{caption}</div>}
     <dialog ref={dialog} className="cinema" onCancel={closeCamera} aria-label="Fullscreen mechanism viewer">
       {immersive && <div className="cinemaLayout">
         <div className="toolbar"><h2>{row.path}</h2>{viewSwitch(true)}<button onClick={closeCamera}>Exit fullscreen</button></div>
@@ -382,7 +383,7 @@ function Results({result,embedded=true}){
           {orbitals?inspector:<AtomCamera signs={signs} initialEye={initialEye} row={row} t={t} clouds={clouds} contacts={contacts} onBond={inspectPair} onTrial={tryApproach} trial={trial} pinned={selected?.index} highlighted={highlighted}>{legend}</AtomCamera>}
           {timeline}
         </div>
-        {controls}{caption}
+        {caption}{controls}
       </div>}
     </dialog>
     </>:<>{structures}<p>{row.geometryNote || "3D coordinates are unavailable for this pathway."} Its reactant and product are shown in 2D.</p></>}
@@ -396,7 +397,7 @@ function Results({result,embedded=true}){
   return <>{embedded?model:<section className="analysis">{model}</section>}
     <ReactionAnalysis result={result} active={row?.family} onSelect={selectPathway} pinned={pinned} pin={pin}>
       {view!=="2D" && frame && !immersive && <div className="mechanismNotes">
-        {controls}{caption}
+        {controls}
         <small>{orbitals?"Orbital shapes and overlap are schematic. Teal and rust indicate opposite phases.":"Drag to rotate. Scroll or pinch to zoom. Click an atom for its view or a bond for orbitals. δ indicates partial charge."}</small>
       </div>}
     </ReactionAnalysis></>;
@@ -460,7 +461,7 @@ export default function Page(){
   const {images,ids,unsupported,assessment}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
   const conditionLabels={nucleophile:donorLabel,solvent:"Solvent",temperature:"Temperature"};
-  const labTitles={"molecule-builder":"Structure editor","substitution-elimination":"Reaction predictor","molecule-search":"Chemical library"};
+  const labTitles={"molecule-builder":"Structure editor","molecule-search":"Chemical library"};
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className="workspace studio" data-lab={isomerTopic} data-compact={compact}><header className="masthead"><strong><a className="workspaceHome" href="#home" aria-label="Chemtat home" title="Chemtat home"><Glyph name="ring"/></a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-label={w.name} title={w.name} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}><Glyph name={w.icon}/><span>{w.short}</span></button>)}</nav>
     <button type="button" className="sidebarSize" aria-label={compact?"Show workspace labels":"Collapse sidebar"} title={compact?"Show workspace labels":"Collapse sidebar"} onClick={()=>setCompact(v=>!v)}><Glyph name="panel"/></button>

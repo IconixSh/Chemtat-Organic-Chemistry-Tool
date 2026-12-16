@@ -147,7 +147,7 @@ export default function ChemicalLibrary({sendToWorkspace,builder=false,standalon
           onFocus={standalone||picked||placement?.selected?undefined:()=>choose(entry)}
           onMouseEnter={standalone||picked||placement?.selected?undefined:()=>choose(entry)}
           onClick={()=>{choose(entry);if(builder)setPicked(entry);placement?.select(entry);}}>
-          {entry.name}<small>{entry.rules.length?"Planner supported":entry.donor?"Substitution reagent":"Reference only"}</small></button>)}</div>
+          {entry.name}<small>{placement?.hint?.(entry) ?? (entry.rules.length?"Planner supported":entry.donor?"Substitution reagent":"Reference only")}</small></button>)}</div>
         {results.length>limit && <button className="moreMatches" type="button" onClick={()=>setLimit(n=>n+6)}>Show more matches</button>}
         {!results.length && <small>{state.results.length?"No matches in this filter. Select All to see the other results.":"No matching chemicals. Try another name or role."}</small>}</>}
     </>}

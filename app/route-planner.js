@@ -4,7 +4,7 @@ import {Fragment,useEffect,useId,useMemo,useRef,useState} from "react";
 import FullscreenButton from "./fullscreen-button";
 import {LiveDrawing} from "./structure-drawing";
 import ResultHeader from "./result-header";
-import ConditionPicker,{SelectedReagent,conditionSummary} from "./condition-picker";
+import ConditionPicker,{SelectedReagent,conditionSummary,libraryReagent} from "./condition-picker";
 import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
 import ChemicalLibrary,{SearchLanding} from "./chemical-library";
@@ -459,11 +459,83 @@ function SchemeInput(props){
   </div>;
 }
 
+function StepLibrary({group,step,onAdd,dragProps,panel}){
+  const [message,notify]=useState("");
+  function add(item){
+    if(!item)return notify("No supported reagent condition. Drag a structure to a molecule field instead.");
+    if(group.conditions.includes(item.id))return notify(item.name+" is already in this step.");
+    onAdd(item.id);
+    panel.current.open=false;
+  }
+  return <SchemeLibrary panel={panel} label={`Chemical library for step ${step}`}
+    guide="Click to add a reagent or drag to either molecule." message={message} notify={notify}>
+      <ChemicalLibrary placement={{
+        dragProps,cancel:()=>notify(""),select:entry=>add(libraryReagent(entry)),
+        hint:entry=>{
+          const item=libraryReagent(entry);
+          return item?"Add · "+item.name:entry.smiles?"Drag to a molecule field":"Reference only";
+        }
+      }} actions={entry=><div className="libraryActions">
+        {catalog.filter(c=>entry.rules.includes(c.id) && c.id!==libraryReagent(entry)?.id).map(c=>
+          <button key={c.id} type="button" onClick={()=>add({id:c.id,name:c.reagent})}>{c.reagent}</button>)}
+      </div>}/>
+  </SchemeLibrary>;
+}
+
+function SchemeLibrary({panel,label,guide,message,notify,children}){
+  return <details className="conversionLibrary" ref={panel}
+    onToggle={e=>{
+      notify("");
+      if(e.currentTarget.open)e.currentTarget.querySelector("input[type=search]")?.focus();
+    }}
+    onKeyDown={e=>{
+      if(e.key==="Enter" && e.target.tagName==="INPUT")e.preventDefault();
+      if(e.key==="Escape"){panel.current.open=false;panel.current.querySelector("summary").focus();}
+    }}>
+    <summary>{label}</summary>
+    <div className="conversionSearch">
+      <small>{guide}</small>
+      {message && <p role="status">{message}</p>}
+      {children}
+    </div>
+  </details>;
+}
+
 function ForwardReaction({built,build}){
   const [form,setForm]=useState({reactant:"",partner:"",groups:[{id:0,conditions:[]}]});
   const [result,show]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const nextGroup=useRef(1);
   const [editing,editStep]=useState(0);
+  const panel=useRef(null);
+  const activeIndex=form.groups.findIndex(g=>g.id===editing);
+  const [dragged,setDragged]=useState(null),[over,setOver]=useState(null);
+  const [names,setNames]=useState({});
+  function clearDrag(){setDragged(null);setOver(null);}
+  function dragProps(entry){
+    return {draggable:!!entry.smiles,onDragStart(e){
+      e.dataTransfer.setData("application/x-chemtat-compound",entry.name);
+      e.dataTransfer.effectAllowed="copy";
+      setDragged(entry);
+    },onDragEnd:clearDrag};
+  }
+  function dropField(key){
+    return {
+      "data-destination":over===key?"over":dragged?"ready":"idle",
+      onDragOver(e){
+        if(!dragged)return;
+        e.preventDefault();e.dataTransfer.dropEffect="copy";setOver(key);
+      },
+      onDragLeave(e){if(!e.currentTarget.contains(e.relatedTarget))setOver(null);},
+      onDrop(e){
+        if(!dragged)return;
+        e.preventDefault();clearDrag();
+        if(panel.current)panel.current.open=false;
+        if(dragged.smiles.length>160)return setError("This molecule exceeds the 160-character structure limit.");
+        setNames(prev=>({...prev,[dragged.smiles]:dragged.name}));
+        change(key,dragged.smiles,true);
+      }
+    };
+  }
   function moveStep(from,to){
     if(from===to || to<0 || to>=form.groups.length)return;
     const groups=[...form.groups];
@@ -509,7 +581,7 @@ function ForwardReaction({built,build}){
     <div className="reactionEntry">
     <div className="reactionInputs">
     {[["reactant","Starting material"],["partner","Second molecule (optional)"]].map(([key,label])=>
-      <SchemeInput key={key} label={label} onBuild={build} onPlace={smiles=>change(key,smiles,true)} required={key==="reactant"} maxLength={160} placeholder="IUPAC name or SMILES"
+      <SchemeInput key={key} label={label} fieldProps={dropField(key)} displayName={names[form[key]]} onBuild={build} onPlace={smiles=>change(key,smiles,true)} required={key==="reactant"} maxLength={160} placeholder="IUPAC name or SMILES"
         generated={form.generated?.[key]} value={form[key]} onChange={e=>change(key,e.target.value)}/>)}
     </div>
     <div className="reactionMiddle">
@@ -524,11 +596,6 @@ function ForwardReaction({built,build}){
       <legend>Step {index+1}</legend>
       <button type="button" className="primary stepDone" onClick={()=>editStep(null)}>Done</button>
       <ConditionPicker autoFocus={form.groups.length>1} value={group.conditions} onChange={value=>change("groups",form.groups.map((g,i)=>i===index?{...g,conditions:value}:g))}/>
-      <details><summary>Choose from the chemical library</summary><ChemicalLibrary
-        actions={entry=><div className="libraryActions">
-        {index===0 && entry.smiles && <button type="button" onClick={()=>change("partner",entry.smiles,true)}>Use as second molecule</button>}
-        {entry.rules.map(id=><button type="button" key={id} onClick={()=>change("groups",form.groups.map((g,i)=>i===index?{...g,conditions:[...g.conditions,id]}:g))}>Use {catalog.find(c=>c.id===id).reagent}</button>)}
-      </div>}/></details>
       {form.groups.length>1 && <button type="button" onClick={()=>removeStep(index)}>Remove step {index+1}</button>}
     </fieldset>}</div>)}
     </div>
@@ -536,6 +603,9 @@ function ForwardReaction({built,build}){
     </div>
     <div className="unknownProduct schemeUnknown" role="img" aria-label="Product to predict"><span>?</span>Product</div>
     </div>
+    {activeIndex>=0 && <StepLibrary key={editing} panel={panel} step={activeIndex+1}
+      group={form.groups[activeIndex]} dragProps={dragProps}
+      onAdd={id=>change("groups",form.groups.map(g=>g.id===editing?{...g,conditions:[...g.conditions,id]}:g))}/>}
     <div className="stepActions">
       <p>Reagents in one step act together. Each new step starts with the previous product.</p>
       <button type="button" onClick={addStep}>Add next step</button>
@@ -671,66 +741,57 @@ export default function RoutePlanner({built,build}){
   const [form,setForm]=useState({reactant:"",target:"ethanoic acid",partner:"",depth:6});
   const [routeIndex,selectRoute]=useState(0),[checking,setChecking]=useState(false);
   const choices=form.choices??[];
-  const library=useRef(null),dragged=useRef(null);
+  const library=useRef(null);
+  function openLibrary(){
+    library.current.open=true;
+    library.current.querySelector("input[type=search]")?.focus();
+  }
   const [libraryNames,setLibraryNames]=useState(()=>new Map());
-  const [selectedEntry,selectEntry]=useState(null),[over,setOver]=useState(null);
+  const [dragged,setDragged]=useState(null),[over,setOver]=useState(null);
+  const [message,notify]=useState("");
   function cancelPlacement(){
-    dragged.current=null;selectEntry(null);setOver(null);
+    setDragged(null);setOver(null);
+  }
+  function place(key,entry){
+    if(!entry || busy)return;
+    cancelPlacement();
+    if(key!=="choices"){
+      library.current.open=false;
+      if(!entry.smiles || entry.smiles.length>160)return setError("Choose a molecule with a supported structure for this field.");
+      setLibraryNames(names=>new Map(names).set(entry.smiles,entry.name));
+      change(key,entry.smiles,true);
+      return;
+    }
+    if(!entry.rules.length && !entry.donor)return notify(entry.name+" has no supported reagent role in this planner.");
+    if(choices.some(c=>c.name===entry.name || (entry.smiles && c.smiles===entry.smiles)))return notify(entry.name+" is already selected.");
+    if(entry.donor && choices.filter(c=>c.donor).length>=20)return notify("The planner supports up to 20 substitution reagents.");
+    change("choices",[...choices,entry]);
+    library.current.open=false;
   }
   const placement={
-    selected:selectedEntry,
-    select(entry){selectEntry(selectedEntry===entry?null:entry);},
-    cancel:cancelPlacement,
+    selected:dragged,
+    select:entry=>place("choices",entry),
+    hint:entry=>entry.rules.length || entry.donor?"Add reagent":entry.smiles?"Drag to a molecule field":"Reference only",
+    cancel:()=>notify(""),
     dragProps:entry=>({
-      draggable:true,
+      draggable:!!entry.smiles,
       onDragStart(e){
-        dragged.current=entry;
-        selectEntry(entry);
+        setDragged(entry);
         e.dataTransfer.setData("application/x-chemtat-compound",entry.name);
         e.dataTransfer.effectAllowed="copy";
       },
       onDragEnd:cancelPlacement
     })
   };
-  function place(key){
-    const entry=dragged.current??selectedEntry;
-    if(!entry || busy)return;
-    cancelPlacement();
-    if(key!=="choices"){
-      if(!entry.smiles || entry.smiles.length>160)return setError("Choose a molecule with a supported structure for this field.");
-      setLibraryNames(names=>new Map(names).set(entry.smiles,entry.name));
-      change(key,entry.smiles,true);
-      return;
-    }
-    if(!entry.rules.length && !entry.donor)return setError(entry.name+" has no supported reagent role in this planner.");
-    if(choices.some(c=>c.name===entry.name || (entry.smiles && c.smiles===entry.smiles)))return;
-    if(entry.donor && choices.filter(c=>c.donor).length>=20)return setError("The planner supports up to 20 substitution reagents.");
-    change("choices",[...choices,entry]);
-  }
   function destination(key){
     return {
-      "data-destination":over===key?"over":selectedEntry?"ready":"idle",
+      "data-destination":over===key?"over":dragged?"ready":"idle",
       onDragOver(e){
-        if(!dragged.current)return;
+        if(!dragged)return;
         e.preventDefault();e.dataTransfer.dropEffect="copy";setOver(key);
       },
       onDragLeave(e){if(!e.currentTarget.contains(e.relatedTarget))setOver(null);},
-      onDrop(e){if(dragged.current){e.preventDefault();place(key);}},
-      onClick(e){
-        if(e.target.closest("button"))return;
-        if(selectedEntry){e.preventDefault();place(key);}
-        else if(key==="choices"){
-          library.current.open=true;
-          library.current.querySelector("input[type=search]")?.focus();
-        }
-      },
-      onKeyDown(e){
-        if(e.target.closest("button"))return;
-        if(e.key==="Escape")cancelPlacement();
-        if((e.key==="Enter" || e.key===" ") && (selectedEntry || key==="choices")){
-          e.preventDefault();e.currentTarget.click();
-        }
-      }
+      onDrop(e){if(dragged){e.preventDefault();place(key,dragged);}}
     };
   }
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -801,7 +862,13 @@ export default function RoutePlanner({built,build}){
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     <button className="primary">{busy?"Searching…":"Find route"}</button>
     </div>
-    <div className="reagentDrop" {...destination("choices")} role="group" tabIndex={0} aria-label="Reagents">
+    <div className="reagentDrop" {...destination("choices")} role="group" tabIndex={0} aria-label="Reagents"
+      onClick={e=>{if(!e.target.closest("button"))openLibrary();}}
+      onKeyDown={e=>{
+        if(e.target===e.currentTarget && (e.key==="Enter" || e.key===" ")){
+          e.preventDefault();openLibrary();
+        }
+      }}>
       <strong>{choices.length?"Reagents":"Reagents (All)"}</strong>
       {choices.map((entry,i)=><div key={entry.name+i}><SelectedReagent name={entry.name}
         onRemove={()=>change("choices",choices.filter((_,j)=>j!==i))}/>
@@ -810,15 +877,11 @@ export default function RoutePlanner({built,build}){
     {error && <p role="alert">{error}</p>}
     {result?.steps.length===0 && <><p role="status">{result.message}</p>
       {result.visited>0 && <Precedent reactant={form.reactant} target={form.target}/>}</>}
-    </div><details ref={library} className="plannerLibrary"
-      onToggle={e=>{if(!e.currentTarget.open)cancelPlacement();}}
-      onKeyDown={e=>{if(e.key==="Escape")cancelPlacement();}}>
-      <summary>Reagent library</summary>
-      <p className="placementHint" role="status">{selectedEntry?
-        <>Select a field to place <b>{selectedEntry.name}</b>. <button type="button" onClick={cancelPlacement}>Cancel</button></>:
-        <>{!choices.length && "The planner considers all available reagents unless you select specific ones. "}Drag a result to a field, or select it and then choose a field.</>}</p>
+    </div>
+    <SchemeLibrary panel={library} label="Reagent library" message={message} notify={notify}
+      guide="Click to add a reagent or drag to the starting material, target product or coupling partner.">
       <ChemicalLibrary placement={placement}/>
-    </details></div>
+    </SchemeLibrary></div>
   </fieldset></form>
     {current && checking && <MethodEditor form={form} route={current} onBack={()=>setChecking(false)}/>}
     {current && !checking && <>

@@ -24,8 +24,6 @@
 .studio #named-panel input[type=search],.studio #named-panel .nameResults button {border-radius:6px}
 .studio #named-panel .nameResults {padding:0 8px 0 0;scrollbar-width:thin;scrollbar-color:#8a9cad transparent}
 .studio .routePlanner>form h2,.studio .routePlanner legend {font:600 20px "Segoe UI",sans-serif}
-.studio .plannerLibrary {min-width:0}
-.studio .plannerLibrary>summary {cursor:pointer;font:600 17px "Segoe UI",sans-serif;padding:8px 0}
 .studio .routePlanner>form :is(input,select,button) {border-radius:6px}
 .studio .routePlanner>.resultHeader {display:flex;gap:8px 12px;align-items:center;margin:0 0 8px;flex-wrap:wrap;color:white}
 .studio .routePlanner>.resultHeader h2 {margin:0;color:white;font:600 19px/1.2 "Segoe UI",sans-serif;letter-spacing:-.02em}
