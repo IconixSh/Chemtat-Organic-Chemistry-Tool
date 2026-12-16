@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from route_planner import CATALOG, plan
+from route_planner import CATALOG, known_route_names, plan
 
 
 def search(start, target, reagents=None, partner="", depth=4):
@@ -10,6 +10,35 @@ def search(start, target, reagents=None, partner="", depth=4):
 
 
 class RoutePlannerTests(unittest.TestCase):
+    def test_names_for_route_and_forward_scenes(self):
+        model=dict(participants=[dict(structure="CCO"),dict(label="Catalyst")],productStructure="CC=O")
+        step=dict(name="Unverified user text",product="Unknown",stages=[dict(model=model)])
+        expected={"CCO":"ethanol","CC=O":"ethanal"}
+        for branch in ("steps","outcomes","stages"):
+            self.assertEqual(known_route_names({branch:[step]}),expected)
+        self.assertEqual(known_route_names(dict(steps=[dict(animation=model)])),expected)
+
+    def test_replace_oxidant_preserves_product_and_updates_the_scene(self):
+        step,=plan(dict(reactant="CCO",target="CC=O"))["steps"]
+        for option in step["alternatives"]:
+            with self.subTest(reagent=option["reagent"]):
+                request=dict(mode="alternative",reactant=step["reactant"],target=step["product"],
+                             choice=option["reagent"],groupId=option["groupId"])
+                changed,=plan(request)["steps"]
+                self.assertEqual(changed["reagent"],option["reagent"])
+                self.assertEqual(changed["product"],step["product"])
+                self.assertIn(step["reagent"],[a["reagent"] for a in changed["alternatives"]])
+                if option["groupId"]=="named-67":
+                    model=changed["animation"]
+                    self.assertIn("Cu",model["symbols"])
+                    self.assertTrue(any(model["symbols"][i]==model["symbols"][j]=="H" for i,j,_ in model["after"]))
+                else:
+                    first,last=changed["stages"]
+                    element="I" if option["groupId"]=="dmp" else "Cr"
+                    self.assertTrue(any(element in event and "forms" in event for event in first["model"]["bondChanges"]))
+                    self.assertEqual(last["model"]["productStructure"],step["product"])
+                with self.assertRaises(ValueError):
+                    plan(dict(request,target="CCBr"))
     def test_chromate_explanation_targets_follow_transferred_atoms(self):
         step,=search("CCO","CC=O",["dichromate-alcohol"])["steps"]
         first=step["stages"][0]["model"]
@@ -170,6 +199,16 @@ class RoutePlannerTests(unittest.TestCase):
         self.assertFalse(limited["alternatives"])
         oxidation,=plan(dict(reactant="ethanol",target="ethanal"))["steps"]
         self.assertTrue(any("Dess" in a["reagent"] for a in oxidation["alternatives"]))
+        choices={a["reagent"]:a["components"] for a in oxidation["alternatives"]}
+        for parts in choices.values():
+            self.assertTrue(any(p.get("image","").startswith("data:image/svg+xml;base64,") for p in parts))
+        complex_,solvent=choices["Chromium trioxide–pyridine complex in dichloromethane"]
+        self.assertIn("oxidant",complex_["role"])
+        self.assertEqual(solvent["role"],"Solvent")
+        self.assertNotEqual(complex_["image"],solvent["image"])
+        copper,heat=choices["Heated copper"]
+        self.assertIn("catalyst",copper["role"])
+        self.assertNotIn("image",heat)
         grignard,=search("CC=O","CCC(O)C",["ethyl-grignard"])["steps"]
         from rdkit import Chem
         self.assertIn(Chem.CanonSmiles("CC[Mg]Br"),grignard["inputSmiles"])

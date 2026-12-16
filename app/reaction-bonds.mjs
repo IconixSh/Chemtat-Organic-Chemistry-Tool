@@ -35,6 +35,17 @@ export function reactionBonds(row){
     symbols:first[0].map(s=>s.replace(/[+-]/g,""))};
 }
 
+// Show formal charges between steps. During bond transfer, δ marks a
+// developing or disappearing charge, not a calculated charge magnitude.
+export function chargeSigns(frame,sites,initial){
+  const signs=frame[0].map(label=>label.replace(/[A-Za-z]/g,"").replaceAll("-","−"));
+  const leaving=sites?.["leaving group"], donor=sites?.base??sites?.nucleophile;
+  const changing=i=>frame[3].some(([a,b])=>a===i||b===i);
+  if(changing(leaving))signs[leaving]=initial[leaving].endsWith("+")?"δ+":"δ−";
+  if(changing(donor))signs[donor]=initial[donor].endsWith("-")?"δ−":"δ+";
+  return signs;
+}
+
 export function bondFrame(catalog,frame){
   const partial=weights(frame[3]),solid=weights(frame[2],1),pi=weights(frame[6]??[]);
   return {...catalog,positions:frame[1],strengths:catalog.entries.map(({key,bond,pi:changingPi})=>({

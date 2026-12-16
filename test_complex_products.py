@@ -115,6 +115,12 @@ class ComplexProducts(unittest.TestCase):
         result = run("CC(Br)c1ccccc1",solvent="Water",strength="weak")
         self.assertAlmostEqual(sum(result["scores"].values()),100,delta=.2)
         self.assertGreater(result["scores"]["SN1"],result["scores"]["SN2"])
+        self.assertIn("spread", result["explanations"]["SN1"])
+        self.assertIn("direct attack", result["explanations"]["SN2"])
+        self.assertIn("carbocation", result["explanations"]["E1"])
+        self.assertIn("same step", result["explanations"]["E2"])
+        for reason in result["explanations"].values():
+            self.assertNotRegex(reason, r"points|weight|%|score|\+\d")
         for f,share in result["scores"].items():
             rows=[r for r in result["rows"] if r["family"]==f]
             self.assertAlmostEqual(sum(r["percent"] for r in rows),share,delta=.15)

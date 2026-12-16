@@ -42,6 +42,62 @@ def resolve_structure(name):
     return mol
 
 
+def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
+    site = rates["site"]
+    sol = SOLVENTS[solvent]
+    if family in ("SN1", "E1"):
+        reasons = ["The leaving group breaks away first, leaving a positive charge on carbon. This ion is called a carbocation."]
+        if rates["resonance"]:
+            reasons.append("The positive charge can spread over several carbon atoms, making the ion more stable.")
+        elif rates["expanding"]:
+            reasons.append("A nearby four-membered ring can expand as the group leaves, reducing ring strain.")
+        else:
+            reasons.append(f"Alkyl groups help stabilise this {site} carbocation by pushing electron density towards the positive carbon.")
+        if family == "E1":
+            reasons.append("Heating favours elimination. A base removes a proton from the next carbon, forming a double bond.")
+        else:
+            if sol["eps"] >= 15:
+                reasons.append(f"{solvent} helps stabilise the ions as they form.")
+            elif sol["eps"] < 10:
+                reasons.append(f"{solvent} does little to stabilise the ions, making this step harder.")
+            if site == "tertiary":
+                reasons.append("Three alkyl groups block direct attack, so SN2 is unlikely.")
+            elif strength == "weak":
+                reasons.append("Even a weak nucleophile can attack once the carbocation forms.")
+            elif strength == "strong":
+                reasons.append("A strong nucleophile can also attack directly, so SN2 competes.")
+    elif family == "E2":
+        reasons = ["Heating favours elimination. A base removes a proton from a neighbouring carbon as the leaving group breaks away. A double bond forms in the same step."]
+        if in_ring:
+            reasons.append("The ring must allow the hydrogen and leaving group to point in opposite directions in the same plane.")
+        elif not rates["sn1"]:
+            reasons.append("This avoids forming an unstable carbocation, which E1 would need.")
+        elif site == "tertiary":
+            reasons.append("The crowded carbon blocks SN2, but a base can still reach a neighbouring hydrogen.")
+    else:
+        if rates["branched"]:
+            approach = "Branches on the next carbon get in the way of the incoming nucleophile."
+        elif in_ring:
+            approach = "The ring limits the space for attack from the side opposite the leaving group."
+        elif site == "secondary":
+            approach = "Two alkyl groups partly block the carbon, so direct attack is harder than at a primary carbon."
+        else:
+            approach = f"The {site} carbon has room for the nucleophile to approach from the side opposite the leaving group."
+        reasons = [approach, "The new bond forms as the old bond breaks."]
+        if not rates["sn1"]:
+            reasons.append("This avoids forming an unstable carbocation, which SN1 would need.")
+        if strength == "strong":
+            reasons.append("A strong nucleophile favours this direct attack.")
+        elif strength == "weak":
+            reasons.append("A weak nucleophile makes direct attack slower.")
+        if Chem.GetFormalCharge(Chem.MolFromSmiles(nuc_smiles)) < 0:
+            if sol["type"] == "polar_aprotic":
+                reasons.append(f"{solvent} leaves the negative ion relatively free to attack.")
+            elif sol["type"] == "polar_protic":
+                reasons.append(f"{solvent} can form hydrogen bonds around the negative ion, slowing its attack.")
+    return " ".join(reasons)
+
+
 def calculate(data):
     mol = resolve_structure(data["substrate"])
     sub_smiles = Chem.MolToSmiles(mol)
@@ -53,7 +109,7 @@ def calculate(data):
     else:
         nuc_smiles = FALLBACK_NUCS[data["nucleophile"].lower()]
     solvent, nuc_strength, temp = data["solvent"], data["strength"], data["temperature"]
-    pred, mol, evidence, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp)
+    pred, mol, _, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp)
     if pred is None:
         raise ValueError("Choose an alkyl halide or activated alcohol with a leaving group on an sp3 carbon, and a supported solvent. Aryl and vinylic halides require different chemistry.")
     reaction = data.get("reaction", "Compare pathways")
@@ -186,32 +242,18 @@ def calculate(data):
         for family, members in families.items():
             share = 100*raw[family]/total
             scores[family] = round(share,1)
-            if family in ("SN1","SN2"):
-                reason = evidence
-            else:
-                reason = ("High temperature adds a fixed elimination weight of 50. "
-                          f"It is divided among {len(elimination)} eligible elimination mechanism(s). "
-                          "This rule cannot distinguish E1 from E2 selectivity when both qualify.")
-            reason += f" {family} contributes {raw[family]:.2f} of {total:.2f} total mechanism weight."
-            others = [f"{f} ({100*w/total:.1f}%)" for f,w in raw.items() if f!=family]
-            if family in ("SN1","SN2") and {"SN1","SN2"} <= raw.keys():
-                competitor = "SN2" if family=="SN1" else "SN1"
-                ranking = ("higher than" if raw[family]>raw[competitor] else
-                           "lower than" if raw[family]<raw[competitor] else "level with")
-                reason += f" The combined rules rank {family} {ranking} {competitor} under these inputs."
-            if others:
-                reason += " Other modeled shares: " + ", ".join(others) + "."
-            explanations[family] = reason
+            explanations[family] = explain_mechanism(
+                family, rates, center.IsInRing(), solvent, nuc_strength, nuc_smiles)
             subtotal = sum(r["weight"] for r in members)
             for row in members:
                 row["percent"] = round(share*row["weight"]/subtotal,1)
-                split = ("SN1 candidates divide its share using the model’s carbocation stability points. Carbon neighbors and adjacent pi systems add points; an alkyl migration costs one carbon neighbor at the donor."
-                         if family=="SN1" else "Eligible products divide this mechanism's share equally.")
-                row["explanation"] = (f"{row['path']} receives {row['weight']} of {subtotal} within-path points. "
-                                      f"{split} " + reason)
+                row["explanation"] = explanations[family]
         rows.sort(key=lambda row:-row["percent"])
         if reaction in ("SN1","SN2"):
-            rows = [r for r in rows if r["family"]==reaction]
+            if data.get("includeScoredPaths") and reaction in families:
+                rows.sort(key=lambda row: row["family"] != reaction)
+            else:
+                rows = [r for r in rows if r["family"]==reaction]
     elif illustrative_sn1:
         rows = [r for r in rows if r["family"]=="SN1"]
         context = "Illustrative SN1 pathway requested for an unfavorable carbocation. No percentage is assigned."

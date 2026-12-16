@@ -1,45 +1,47 @@
-@import "@fontsource/rubik-doodle-shadow/latin-400.css";
-@import "@fontsource/inter/latin-400.css";
-@import "@fontsource/splash/latin-400.css";
+main.chemHome,.workspace.studio .moleculeSearch.searchLanding{
+ background:linear-gradient(90deg,#35538f0c 1px,transparent 1px),linear-gradient(#35538f0c 1px,transparent 1px),radial-gradient(ellipse at 50% 45%,#f7faff,#dfe8f7);
+ background-size:42px 42px,42px 42px,cover
+}
 main.chemHome{
-  --graph-line:var(--scene-panel);
-  max-width:none;margin:0;padding:0;
-  background-color:var(--scene);
-  background-image:linear-gradient(to right,var(--graph-line) 1px,transparent 1px),
-    linear-gradient(to bottom,var(--graph-line) 1px,transparent 1px);
-  background-size:clamp(48px, 6vw, 88px) clamp(48px, 6vw, 88px);
+ position:relative;max-width:none;padding:0;margin:0;color:var(--p-ink);font-family:var(--font-text);
 }
-.benzenePlate{position:relative;width:100%;height:100vh;height:100dvh;background:transparent;overflow:hidden;isolation:isolate}
-.ringDrawing{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.leaderBond{fill:none;stroke:#7c94b3;stroke-width:1}
-.ringEdge.selected .leaderBond{stroke:var(--cyan);stroke-width:2.8}
-.spokeHit{stroke:transparent;stroke-width:24;fill:none}
-.indexDestination{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:.25em;min-height:44px;width:28%;padding:4px .6%;transform:translateY(-50%);color:var(--paper);text-decoration:none;line-height:1.12}
-.indexDestination span{font:400 clamp(16px,2.14vw,24px)/1.13 "Rubik Doodle Shadow",sans-serif;letter-spacing:0}
-.indexDestination span{position:relative;isolation:isolate;width:fit-content;max-width:100%}
-.place0 span,.place4 span,.place5 span{align-self:flex-end}
-.indexDestination span::before{
-  content:"";position:absolute;z-index:-1;inset:-.12em -.28em;
-  background:var(--cyan);border-radius:.12em;
-  box-shadow:0 .14em .36em rgb(3 16 38 / .45);opacity:0;
+.chemHome .wrap{display:grid;grid-template-columns:min(540px,90vw);place-content:center;min-height:100dvh;position:relative;padding:24px 0}
+.chemHome section.hero{margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.homeIdentity{display:block;margin:0;padding:0;border:0;text-align:center;font:inherit;letter-spacing:normal}
+.homeWord{display:block;font:500 clamp(58px,min(17vw,13vh),110px)/1 var(--font-display);letter-spacing:-.068em;color:var(--p-ink)}
+.chemSubject{display:block;font:500 clamp(15px,1.35vw,20px)/1.3 var(--font-text);color:var(--p-accent);margin:12px 0 28px}
+.chemHome nav a{color:inherit;display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:clamp(12px,1.45vw,26px);min-height:clamp(68px,9.6dvh,100px);border-top:1px solid #ccd2dc;text-decoration:none;transition:color .2s}
+.chemHome nav a:last-child{border-bottom:1px solid #ccd2dc}
+.chemHome nav a>span{font:550 clamp(19px,1.56vw,30px)/1.18 var(--font-text);letter-spacing:-.025em}
+.chemHome nav small{display:block;font:400 clamp(13px,1vw,17px)/1.4 var(--font-text);letter-spacing:0;color:#555f6c;margin-top:5px}
+.chemHome nav svg:first-child{width:25px;height:25px;color:var(--p-accent)}
+.chemHome nav svg:last-child{transition:transform .22s}
+
+.chemHome nav a{padding:0 8px}
+.chemHome nav a:is(:hover,:focus-visible){color:var(--p-accent)}
+.chemHome nav a:is(:hover,:focus-visible) svg:last-child{transform:translate(3px,-3px)}
+.skipChem{position:absolute;z-index:3;left:12px;top:-100px;background:white;color:var(--p-accent);padding:12px}
+.skipChem:focus{top:12px}
+.homeMolecules{position:absolute;inset:0;overflow:hidden;pointer-events:none;--side:calc((100% - 540px)/2)}
+.homeMolecules canvas{position:absolute;filter:drop-shadow(0 7px 7px #35488726);will-change:transform;width:min(var(--side) * .9,41vh,380px);height:auto;opacity:.64;translate:-50% -50%;left:calc(var(--side)*.5);top:21%}
+.homeMolecules canvas:nth-child(n+4){left:calc(100% - var(--side)*.5)}
+.homeMolecules canvas:nth-child(2),.homeMolecules canvas:nth-child(5){top:51%;opacity:.5}
+.homeMolecules canvas:nth-child(2){left:calc(var(--side)*.59)}
+.homeMolecules canvas:nth-child(5){left:calc(100% - var(--side)*.59)}
+.homeMolecules canvas:nth-child(3),.homeMolecules canvas:nth-child(6){top:79%}
+@media(max-width:800px){
+ .homeMolecules canvas:not(:nth-child(2),:nth-child(5)){display:none}
+ .homeMolecules canvas:nth-child(2),.homeMolecules canvas:nth-child(5){width:62px;top:36px;left:18%}
+ .homeMolecules canvas:nth-child(5){top:calc(100% - 39px);left:78%}
+ .chemHome .wrap{padding:74px 0}
+ .chemHome nav a{padding:0 3px;min-height:clamp(66px,9dvh,80px)}
+ .chemHome nav a>span{font-size:17px}
+ .chemHome nav small{font-size:12px;margin-top:2px}
+ .chemHome nav svg:first-child{width:21px;height:21px}
 }
-.indexDestination:is([data-active=true],:hover,:focus-visible) span{color:var(--ink)}
-.indexDestination:is([data-active=true],:hover,:focus-visible) span::before{opacity:1}
-.indexDestination:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
-.place0,.place4,.place5{right:70.9%;text-align:right}
-.place1,.place2,.place3{left:70.9%;text-align:left}
-.place0,.place1{top:18%}.place2,.place5{top:50%}.place3,.place4{top:82%}
-.isomerChoices{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0 24px}
-.isomerChoices a,.workspaceHome{color:var(--ink);text-underline-offset:4px}
-.isomerChoices a[aria-current=page]{font-weight:bold}
-.indexDestination.place3 span{font-size:clamp(14px,1.79vw,20px)}
-@media(max-width:650px){
-  .indexDestination{width:30%;padding:4px .8%}
-  .place0,.place4,.place5{right:68.25%}.place1,.place2,.place3{left:68.25%}
-  .indexDestination span{font-size:clamp(14px,3.9vw,21px);overflow-wrap:break-word}
+:is(.chemHome,.searchLanding) .motionToggle{
+ position:absolute;right:14px;bottom:14px;z-index:1;display:grid;place-items:center;
+ width:40px;height:40px;padding:0;border:1px solid #bdcbe1;border-radius:50%;
+ color:#354d80;background:#ffffffbb;cursor:pointer
 }
-.siteTitle{
-  font-family:"Splash",cursive;font-style:normal;font-weight:400;letter-spacing:0;
-  fill:var(--cyan);fill-opacity:.65;pointer-events:none;user-select:none;
-}
-.indexDestination small{color:var(--wash);font:400 clamp(11px,1.16vw,13px)/1.35 "Inter",sans-serif;text-transform:none;text-shadow:0 1px 3px var(--scene)}
+:is(.chemHome,.searchLanding) .motionToggle:hover{color:var(--p-accent);background:white}

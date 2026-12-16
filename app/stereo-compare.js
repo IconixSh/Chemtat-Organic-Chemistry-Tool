@@ -5,6 +5,13 @@ import {useEffect,useState} from "react";
 import PairView from "./isomer-pair";
 import ResultHeader from "./result-header";
 
+const meanings={
+  Enantiomers:"Mirror images that cannot be placed on top of each other so that all their atoms line up.",
+  Diastereomers:"The atoms are connected in the same order, but their 3D arrangements differ and are not mirror images.",
+  "Cis/trans":"In but-2-ene, the two methyl groups lie on the same side of the double bond (cis) or on opposite sides (trans).",
+  Conformers:"Different shapes of the same molecule made by rotating around a single bond."
+};
+
 const examples=[
   ["Enantiomers","butan-2-ol","C[C@H](O)CC","C[C@@H](O)CC"],
   ["Diastereomers","2,3-dichlorobutane","C[C@H](Cl)[C@H](Cl)C","C[C@H](Cl)[C@@H](Cl)C"],
@@ -48,16 +55,17 @@ export default function StereoCompare({values,change,build}){
     {!result?.reason && <form onSubmit={check}><fieldset disabled={busy}>
     <legend>Compare stereoisomers in 3D</legend>
     <div className="pairedInputs">
-    {["a","b"].map(k=><MoleculeInput key={k} label={"Molecule "+k.toUpperCase()+(k==="b"?" (optional)":"")} onBuild={()=>build(k)} generated={values.generated?.[k]} required={k==="a"} maxLength={160}
+    {["a","b"].map(k=><MoleculeInput key={k} label={"Molecule "+k.toUpperCase()+(k==="b"?" (optional)":"")} onBuild={build} onPlace={smiles=>{setResult(null);change(k,smiles,true);}} generated={values.generated?.[k]} required={k==="a"} maxLength={160}
       placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/>)}
     </div>
     <button className="primary">{busy?"Comparing…":"Compare or find mirror image"}</button>
-    <h3>Examples</h3><div className="exampleChoices" aria-label="Examples">
-    {examples.map(([label,name,a,b,mode])=><button type="button" key={label} onClick={e=>{
+    <h3>Examples</h3><ul className="exampleChoices" aria-label="Examples">
+    {examples.map(([label,name,a,b,mode])=><li key={label}><button type="button" onClick={e=>{
       change("a",a,true);change("b",b,true);check(e,{a,b,mode});
-    }}><strong>{label}</strong><span className="stereoSketches">
+    }}><span><strong>{label}</strong><small>{name}</small></span>
+    <span className="exampleMeaning">{meanings[label]}</span><span className="stereoSketches">
       {mode?<><Newman angle={180}/><Newman angle={60}/></>:[a,b].map(s=>drawings[s] && <img key={s} alt="" src={drawings[s]}/>)}
-    </span>{name}</button>)}</div>
+    </span></button></li>)}</ul>
     </fieldset></form>}
     {result?.error && <p role="alert">{result.error}</p>}
     {result?.reason && <>

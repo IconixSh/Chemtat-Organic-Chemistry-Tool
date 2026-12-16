@@ -12,7 +12,7 @@
 .isomerChoices a[aria-current=page] { font-weight:500; color:white; background:var(--ink); }
 .resultHeader { margin-bottom:12px; }
 .resultHeader h2,.resultHeader>span { flex:1 1 200px; margin:0; font-size:24px; overflow-wrap:anywhere; }
-.resultHeader h2:focus { outline:none; }
+.resultHeader h2:focus-visible { outline:2px solid var(--accent); }
 .resultHeader>span { font-size:15px; }
 .workspace :is(.resultHeader,.stepActions,.isomerWorkspace,.sendMolecule) button.primary {
   width:auto; padding:9px 15px; margin:0;
@@ -38,9 +38,18 @@
 .tautomerResults img { height:22vh; }
 .structuralLab h2 { font:clamp(23px,2vw,30px) Georgia,serif; margin:0 0 6px; }
 .structuralLab>p { margin:8px 0 14px; }
-.structuralLab .isomerEntry { display:flex; align-items:end; flex-wrap:wrap; gap:10px; margin:16px 0 20px; }
-.isomerEntry .moleculeField { flex:1 1 250px; max-width:480px; }
-.structuralLab .isomerEntry button.primary { margin:0; }
+.structuralLab .isomerEntry {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:12px}
+.structuralLab .isomerEntry .moleculeField {margin:0}
+.studio .structuralLab .isomerEntry>button,
+.studio .structuralLab .isomerEntry .moleculeFieldControl>input {height:42px;margin:0}
+.workspace.studio .isomerWorkspace.structuralLab .isomerEntry>button {width:auto;border-radius:8px;padding:0 16px}
+@media(max-width:850px){
+  .structuralLab .isomerEntry {grid-template-columns:1fr 1fr;gap:10px}
+  .structuralLab .isomerEntry .moleculeField {grid-column:1/-1}
+}
+@media(max-width:490px){
+  .structuralLab .isomerEntry {grid-template-columns:1fr}
+}
 .isomerExamples,.isomerCards { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .isomerExample { display:grid; align-content:start; align-items:baseline; grid-template-columns:1fr auto; padding:14px; background:white; text-align:left; border-color:var(--line); }
 .isomerExample:hover { border-color:var(--accent); }
@@ -71,11 +80,14 @@
 .workspace .opticsLab { padding:0; font-size:15px; gap:24px; grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr); }
 .workspace .opticsLab p,.opticsControls .opticsReading { margin:8px 0; line-height:1.35; }
 .opticsStage .opticsScene { position:relative; height:clamp(215px,100dvh - 370px,520px); }
-.opticsScene .benchLabels { position:absolute; inset:0; pointer-events:none; }
-.benchLabels text { font:600 12px/1 system-ui; fill:#f8fafc; stroke:#0b1120; stroke-width:4px; paint-order:stroke;
-  text-anchor:middle; dominant-baseline:central; }
-.benchLabels line { stroke:#91a7ba; stroke-width:1; }
-.benchLabels circle { fill:#c7dae7; stroke:#0b1120; stroke-width:1; }
+.benchSigns {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.benchSign {
+  height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;color:#fff;background:#162f33;border:2px solid #aac5b8;
+  border-radius:8px;font:700 27px/1.12 var(--font-text,system-ui);
+  backface-visibility:hidden;overflow-wrap:normal
+}
+.benchSign span {font-size:22px;font-weight:500;color:#c4ebe0;margin-top:5px}
 .workspace .opticsStage .analyzerDial { margin-bottom:8px; }
 .opticsControls .opticsActions button { padding:7px 9px; }
 
@@ -125,7 +137,6 @@
 .synthesisSequence .routeAnimTools { justify-content:flex-end; gap:6px; margin:8px 0; }
 .synthesisSequence .routeAnimTools button { font-size:14px; padding:6px 10px; }
 .routeAnimTools .routeHint { margin:0 auto 0 0; color:var(--mute); }
-.routeAnimTools .routeStageTabs { gap:6px; margin-right:auto; }
 .reactionStage {
   clear:both; display:grid; align-items:start; column-gap:clamp(16px,3vw,44px);
   grid-template-columns:minmax(270px,1fr) minmax(0,1.85fr);
@@ -165,8 +176,6 @@
 }
 body:has(.routeAnimation.enlarged) { overflow:hidden; }
 .routeAnimation.enlarged .reactionStage>:is(.routeAtomScene,svg) { height:calc(100dvh - 140px); }
-.routeAnimation.enlarged .routeStageTabs { flex-wrap:nowrap; overflow:auto; padding:4px; max-width:100%; }
-.routeStageTabs button { white-space:nowrap; }
 .reactionStage>.timeline { grid-area:timeline; padding:6px; background:var(--wash); }
 .reactionStage>.timeline button { color:var(--on-accent); background:var(--accent); }
 .reactionStage>.timeline output { min-width:4ch; font-variant-numeric:tabular-nums; }
@@ -178,7 +187,7 @@ body:has(.routeAnimation.enlarged) { overflow:hidden; }
 .builderControls :is(h3,legend) { margin:8px 0 5px; font-size:18px; }
 .builderControls .editorFields { margin:4px 0; gap:6px; }
 .builderControls .editorFields label:first-child { grid-column:auto; }
-.editorFields.attachmentTools { grid-template-columns:minmax(80px,1fr) auto; }
+.builder .resultHeader .builderUndo { display:inline-flex; align-items:center; gap:7px; font-weight:600; }
 .builderControls .fragmentPalette { gap:5px; }
 .fragmentSearch { position:relative; margin:14px 0 10px; }
 .fragmentSearch label { display:block; margin:0 0 5px; text-transform:none; }
@@ -213,7 +222,6 @@ body:has(.routeAnimation.enlarged) { overflow:hidden; }
 .sendMolecule button { min-height:37px; }
 .builderControls .builtStructure { display:block; width:100%; height:24dvh; object-fit:contain; mix-blend-mode:multiply; }
 .builderControls details { padding:4px 0; }
-.builder .builderLibrary { margin-top:10px; min-width:0; }
 .moleculeSearch .chemicalPreview { border:none; padding:0; grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); overflow-wrap:anywhere; }
 .builder .drawingArea,.predictorGrid .space,.routeMechanism .space {
   background:var(--model-bg);
@@ -226,13 +234,11 @@ body:has(.routeAnimation.enlarged) { overflow:hidden; }
 }
 .moleculeSearch .builderModel,.routeAtomScene { background:var(--model-bg); }
 .routeElementLabel.hydrogen { color:var(--ink); text-shadow:0 0 2px white,0 1px 2px white; }
-.drawingArea>p,.drawingArea>small,.drawingArea>.resonance { margin-inline:10px; }
-.drawingArea .modelTools { padding:4px; background:var(--wash); border:0; }
+.drawingArea>p,.drawingArea>small { margin-inline:10px; }
 .reactionStage>.timeline { border-radius:0 0 8px 8px; }
 .reactionStage>:is(svg,.routeAtomScene) { border-radius:8px 8px 0 0; }
 .space [data-atom] circle { stroke:#687e95; stroke-width:.7; }
 .space .transferLabel,.reactionStage>svg .transferLabel { fill:#934807; stroke:var(--model-bg); }
-.builderModel .pickBond:is(:hover,:focus-visible) line:not(:first-of-type) { stroke:var(--ink); }
 .cinema .transferBadge { border-color:#944706; color:#944706; }
 .cinema .lookStick { background:var(--wash); border-color:var(--accent); }
 .reactionAnalysis,.stageNotes,.stereoResult>div,.tautomerResults,
@@ -240,8 +246,6 @@ body:has(.routeAnimation.enlarged) { overflow:hidden; }
   padding:10px 14px; border-inline-start:3px solid var(--highlight);
 }
 .reactionAnalysis .percentButton:is(:hover,[aria-expanded=true]) { box-shadow:inset 0 -3px var(--highlight); }
-.resonanceBody { border-top:3px solid var(--highlight); }
-.routeAnimation .resonanceFigures svg { background:transparent; }
 .moleculeSearch .chemicalResults button { flex-wrap:wrap; }
 @media(min-width:801px){
   .plannerFields .chemicalLibrary { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:6px; align-items:start; }

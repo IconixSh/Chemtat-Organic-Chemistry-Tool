@@ -75,21 +75,18 @@ class Trajectory:
 
         occupied = coords[blocker] - origin
         crowded = trial("Through a substituent",
-                        f"The incoming donor meets {self.atoms[blocker]} {blocker+1} before reaching the reacting carbon. "
-                        "Overlap between occupied electron clouds costs energy (steric repulsion).",
+                        f"The donor runs into {self.atoms[blocker]} {blocker+1}. Repulsion between occupied electron clouds makes this path unfavorable.",
                         occupied, np.linalg.norm(occupied) + .85, blocker)
         if self.sn1:
             # The opposite extension of a C–substituent bond points into the
             # gap between the other two substituents, in the carbocation plane.
             other = trial("In the carbon plane",
-                          "The empty p orbital has a node in the plane of the three bonds. "
-                          "An in-plane approach has poor donor overlap. Either face above or below the plane can accept the pair.",
+                          "The empty p orbital has a node in this plane, so the donor overlaps poorly with it.",
                           -occupied, 1.25)
         else:
             front = coords[self.leaving] - origin
             other = trial("From the leaving-group side",
-                          "The leaving group occupies this path. A donor approaching from here misses the carbon-side lobe "
-                          "of the C–leaving group σ* orbital that accepts the pair in backside substitution.",
+                          "The leaving group blocks this path. The donor misses the carbon-side lobe of the C–leaving group σ* orbital.",
                           front, np.linalg.norm(front) + .85, self.leaving)
         return [other, crowded]
 
@@ -185,7 +182,8 @@ class Trajectory:
             charge[target if move>.5 else c] = 1
         if addition > .99:
             charge[self.donor] += 1
-        labels = [s+({1:"+",-1:"-"}.get(charge.get(i),"")) for i,s in enumerate(self.atoms)]
+        charges = (charge.get(i,0) for i in range(len(self.atoms)))
+        labels = [s+"+"*q+"-"*(-q) for s,q in zip(self.atoms,charges)]
         near = []
         if .01 < addition < .99:
             for i in range(self.offset):

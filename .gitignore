@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.taste-skill/
 __pycache__/
 .ipynb_checkpoints/
 .env.local

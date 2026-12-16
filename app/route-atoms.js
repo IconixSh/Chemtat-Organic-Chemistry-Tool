@@ -1,45 +1,47 @@
 "use client";
-import {elementColor} from "./element-colors";
+import {setDragMode,molecularKit,initialView,fitMolecule,placeStick,atomTags,projectTags,atomRadius} from "./molecular-engine";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {MoleculeName} from "./molecule-name";
+import {CanvasNote} from "./canvas-note";
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
-// Pick a single view for both endpoints. Avoid hiding the reaction site behind
-// another molecule while keeping the camera still during the animation.
-function initialView(model){
-  const points=[model.start,model.end].map(frame=>frame.map((p,i)=>p && new THREE.Vector3(...p)));
-  const axes=[new THREE.Vector3(.3,.18,1).normalize()];
-  for(let j=0;j<16;j++){
-    const y=(j+.5)/8-1,r=Math.sqrt(1-y*y);
-    axes.push(new THREE.Vector3(r*Math.cos(j*2.4),y,r*Math.sin(j*2.4)));
+export function stageCompounds(model){
+  const inputs=new Map();
+  for(const p of model.participants??[]){
+    const key=p.structure||p.label;
+    if(!key || !p.atoms?.length)continue;
+    const previous=inputs.get(key);
+    if(!previous)inputs.set(key,{...p,label:p.label?.split(" · ")[0]});
+    else inputs.set(key,{...previous,atoms:[...previous.atoms,...p.atoms]});
   }
-  let best=axes[0],minimum=Infinity;
-  for(const axis of axes){
-    const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),axis).normalize();
-    const up=new THREE.Vector3().crossVectors(axis,right);
-    let score=0;
-    for(const frame of points){
-      const projected=frame.map(p=>p && [p.dot(right),p.dot(up)]).filter(Boolean);
-      for(let i=0;i<projected.length;i++){
-        const [x,y]=projected[i];
-        for(let j=0;j<i;j++){
-          const dx=x-projected[j][0],dy=y-projected[j][1];
-          score+=Math.max(0,1-dx*dx-dy*dy)**2;
-        }
-      }
-    }
-    if(score<minimum){minimum=score;best=axis;}
-  }
-  return best;
+  const compounds=[...inputs.values()];
+  if(model.productStructure && model.productAtoms?.length)
+    compounds.push({structure:model.productStructure,label:model.productLabel,atoms:model.productAtoms,target:true});
+  return compounds;
 }
 
-export default function RouteAtoms({model,fraction,children,selection,onSelect,command,halosVisible=true}){
+function CompoundName({compound,readOnly=false}){
+  const fallback=compound.label||compound.terms?.[0]||(compound.target?"Product":"Reactant");
+  return compound.structure?<MoleculeName structure={compound.structure} fallback={fallback} readOnly={readOnly}/>:fallback;
+}
+
+export function MoleculeStrip({compounds,selected,highlight}){
+  return <div className="moleculeStrip" role="group" aria-label="Molecules in this stage">
+    {compounds.map((p,i)=><button type="button" key={i} aria-pressed={selected?.atoms===p.atoms}
+      onClick={e=>highlight({term:e.currentTarget.textContent,atoms:p.atoms,changes:p.changes,endpoint:p.target?"end":"start"})}>
+      <CompoundName compound={p}/>
+    </button>)}
+  </div>;
+}
+
+export default function RouteAtoms({pan,model,compounds,fraction,children,selection,command,onUnavailable,halosVisible=true}){
   const host=useRef(null),update=useRef(null);
+  const orbit=useRef(null);
   const setHalos=useRef(null);
   const savedView=useRef(null),highlight=useRef(null);
-  const [failed,fail]=useState(false);
   const [picked,pick]=useState(null),[hovered,hover]=useState(null);
+  const projected=useRef([]),refreshNote=useRef(null);
   const valences=useMemo(()=>{
     const sums=phase=>{
       const result=model.symbols.map(()=>0);
@@ -62,13 +64,13 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
     const container=host.current;
     let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
-    catch{fail(true);return;}
-    fail(false);
+    catch{onUnavailable(true);return;}
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     renderer.setClearColor(0xffffff,0);
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,renderer.domElement);
+    orbit.current=controls;
     const endpoints=[...model.start,...model.end].filter(Boolean).map(p=>new THREE.Vector3(...p));
     const center=new THREE.Box3().setFromPoints(endpoints).getCenter(new THREE.Vector3());
     const defaultView=initialView(model);
@@ -77,13 +79,8 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
     controls.target.copy(center);
     camera.position.copy(center).add(view);
     controls.update();
-    scene.add(new THREE.HemisphereLight(0xffffff,0x84938e,2));
-    const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(3,7,5);scene.add(light);
-    const ball=new THREE.SphereGeometry(1,20,16),stick=new THREE.CylinderGeometry(1,1,1,10);
-    function mesh(shape,color){
-      const obj=new THREE.Mesh(shape,new THREE.MeshStandardMaterial({color}));scene.add(obj);return obj;
-    }
-    const atoms=model.symbols.map(s=>mesh(ball,elementColor(s)));
+    const {ball,stick,mesh,atom}=molecularKit(scene);
+    const atoms=model.symbols.map(atom);
     const selectedMaterial=new THREE.MeshBasicMaterial({color:0x6749a9,side:THREE.BackSide});
     const selectedShells=atoms.map(()=>{const shell=new THREE.Mesh(ball,selectedMaterial);shell.visible=false;scene.add(shell);return shell;});
     highlight.current=ids=>{
@@ -92,33 +89,33 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
       draw();
     };
     const reagentIds=new Set(model.reagentAtoms??[]);
-    const tags=atoms.map((_,i)=>{
-      const tag=document.createElement("span");
-      tag.className="routeElementLabel";tag.textContent=model.symbols[i];tag.dataset.atom=i;
-      if(model.symbols[i]==="H")tag.classList.add("hydrogen");
-      container.appendChild(tag);
-      return tag;
-    });
+    const tags=atomTags(container,model.symbols);
     const contacts=(model.coordination??[]).map(contact=>{
       const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
       const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({color:0x367cc2,dashSize:.14,gapSize:.12,transparent:true}));
       scene.add(line);return {...contact,line};
     });
     const ray=new THREE.Raycaster();
-    let down=null;
-    function pointerDown(e){down=[e.clientX,e.clientY];}
+    let down=null,pointer=null;
+    function pointerDown(e){down=[e.clientX,e.clientY];pointer=null;hover(null);pick(null);}
     function hitAtom(e){
       const rect=renderer.domElement.getBoundingClientRect();
       ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
-      const hit=ray.intersectObjects(atoms).find(h=>h.object.scale.x>.04);
-      return hit?atoms.indexOf(hit.object):null;
+      const hit=ray.intersectObjects(pickable).find(h=>h.object.scale.x>.004);
+      if(!hit)return null;
+      const {a,b}=hit.object.userData;
+      if(b===undefined)return a;
+      return hit.point.distanceToSquared(atoms[a].position)<hit.point.distanceToSquared(atoms[b].position)?a:b;
     }
     function pointerUp(e){
-      if(e.pointerType!=="mouse" && down && Math.hypot(e.clientX-down[0],e.clientY-down[1])<=5)pick(hitAtom(e));
+      if(down && Math.hypot(e.clientX-down[0],e.clientY-down[1])<=5)pick(hitAtom(e));
       down=null;
     }
-    function pointerMove(e){hover(down || e.pointerType==="touch"?null:hitAtom(e));}
-    function pointerLeave(){hover(null);}
+    function pointerMove(e){
+      pointer=down || e.pointerType==="touch"?null:{clientX:e.clientX,clientY:e.clientY};
+      hover(pointer?hitAtom(pointer):null);
+    }
+    function pointerLeave(){pointer=null;hover(null);}
     renderer.domElement.addEventListener("pointermove",pointerMove);
     renderer.domElement.addEventListener("pointerleave",pointerLeave);
     renderer.domElement.addEventListener("pointerdown",pointerDown);
@@ -136,6 +133,11 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
     for(const bond of bonds.values()){
       for(let i=0;i<Math.ceil(Math.max(bond.before,bond.after));i++)bond.sticks.push(mesh(stick,0x60768c));
     }
+    const pickable=[...atoms];
+    atoms.forEach((atom,a)=>{atom.userData={a};});
+    for(const {a,b,sticks} of bonds.values()){
+      for(const stick of sticks){stick.userData={a,b};pickable.push(stick);}
+    }
     const activeSites=new Set();
     for(const bond of bonds.values()){
       if(bond.before!==bond.after){
@@ -146,33 +148,19 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
     const sites=[...activeSites].filter(i=>!reagentIds.has(i)).map(i=>{
       const shell=new THREE.Mesh(ball,siteMaterial);scene.add(shell);return [i,shell];
     });
-    const axis=new THREE.Vector3(0,1,0),direction=new THREE.Vector3(),offset=new THREE.Vector3();
     const draw=()=>{
       renderer.render(scene,camera);
+      if(pointer)hover(hitAtom(pointer));
       const w=container.clientWidth,h=container.clientHeight;
-      const points=atoms.map(atom=>{
-        if(atom.scale.x<.05)return null;
-        const p=atom.position.clone().project(camera);
-        const edge=atom.position.clone().addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0),atom.scale.x*1.32).project(camera);
-        return {x:(1+p.x)*w/2,y:(1-p.y)*h/2,r:Math.max(4,Math.abs(edge.x-p.x)*w/2),z:p.z};
-      });
-      const nearer=[];
-      for(const [i,p] of points.map((p,i)=>[i,p]).sort((a,b)=>(a[1]?.z??2)-(b[1]?.z??2))){
-        const tag=tags[i];tag.hidden=true;
-        if(!p || Math.abs(p.z)>1)continue;
-        const covered=nearer.some(n=>Math.hypot(p.x-n.x,p.y-n.y)<n.r);
-        nearer.push(p);
-        if(covered || p.x<0 || p.y<0 || p.x>w || p.y>h)continue;
-        tag.hidden=false;tag.style.left=p.x+"px";tag.style.top=p.y+"px";
-        tag.style.fontSize=Math.min(13,Math.max(8,p.r*1.2))+"px";
-      }
+      projected.current=projectTags(atoms,camera,tags,w,h);
+      refreshNote.current?.();
     };
     update.current=f=>{
       atoms.forEach((atom,i)=>{
         const a=model.start[i],b=model.end[i];
         atom.position.fromArray(a??b??[0,0,0]);
         if(a&&b)atom.position.lerp(new THREE.Vector3(...b),f);
-        atom.scale.setScalar((model.symbols[i]==="H"?.19:.34)*(a?(b?1:1-f):b?f:0));
+        atom.scale.setScalar(atomRadius(model.symbols[i])*(a?(b?1:1-f):b?f:0));
       });
       selectedShells.forEach((shell,i)=>{
         shell.position.copy(atoms[i].position);shell.scale.copy(atoms[i].scale).multiplyScalar(1.65);
@@ -192,13 +180,9 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
       }
       for(const {a,b,before,after,sticks} of bonds.values()){
         const p=atoms[a].position,q=atoms[b].position;
-        direction.subVectors(q,p);const length=direction.length();direction.normalize();
-        offset.set(Math.abs(direction.y)>.9?1:0,Math.abs(direction.y)>.9?0:1,0).cross(direction).normalize();
         sticks.forEach((s,i)=>{
           const old=THREE.MathUtils.clamp(before-i,0,1),next=THREE.MathUtils.clamp(after-i,0,1);
-          const weight=old*(1-f)+next*f;s.visible=weight>.005;
-          s.position.copy(p).lerp(q,.5).addScaledVector(offset,.13*(i-(sticks.length-1)/2));
-          s.scale.set(.05*weight,length,.05*weight);s.quaternion.setFromUnitVectors(axis,direction);
+          placeStick(s,p,q,old*(1-f)+next*f,.13*(i-(sticks.length-1)/2));
           s.material.color.setHex(old===next?0x60768c:old<next?0x168568:0xb15a39);
         });
       }
@@ -211,14 +195,7 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
       // Fit both endpoints in the camera's frame. This keeps interpolated atoms
       // in view without zooming during playback, even with partners side by side.
       const relativeView=camera.position.clone().sub(controls.target).divideScalar(fitDistance);
-      const inverse=camera.quaternion.clone().invert();
-      const slope=Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*.93;
-      fitDistance=3;
-      for(const point of endpoints){
-        const {x,y,z}=point.clone().sub(center).applyQuaternion(inverse);
-        const extent=Math.max((Math.abs(x)+.6)/camera.aspect,Math.abs(y)+.6);
-        fitDistance=Math.max(fitDistance,z+.6+extent/slope);
-      }
+      fitDistance=fitMolecule(camera,center,endpoints);
       camera.position.copy(controls.target).addScaledVector(relativeView,fitDistance);
       controls.update();draw();
     }
@@ -243,6 +220,7 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
     return ()=>{
       if(command)command.current=null;
       setHalos.current=null;
+      orbit.current=null;
       savedView.current=camera.position.clone().sub(controls.target).divideScalar(fitDistance);
       for(const tag of tags)tag.remove();
       for(const {line} of contacts)line.geometry.dispose();
@@ -253,25 +231,29 @@ export default function RouteAtoms({model,fraction,children,selection,onSelect,c
       highlight.current=null;update.current=null;observer.disconnect();controls.dispose();ball.dispose();stick.dispose();siteMaterial.dispose();
       scene.traverse(o=>o.material?.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();
     };
-  },[model,command]);
+  },[model,command,onUnavailable]);
+  useEffect(()=>{if(orbit.current)setDragMode(orbit.current,pan);},[model,command,onUnavailable,pan]);
   useEffect(()=>setHalos.current?.(halosVisible),[model,halosVisible]);
   useEffect(()=>update.current?.(fraction),[model,fraction]);
   useEffect(()=>highlight.current?.(selection?.atoms),[model,selection]);
   const inspected=hovered??picked;
+  const source=compounds.find(p=>!p.target && p.atoms.includes(inspected));
+  const product=compounds.find(p=>p.target && p.atoms.includes(inspected));
+  const molecule=fraction===1?product??source:source??product;
+  const departed=fraction===1 && !product && model.annotations?.find(n=>n.kind==="leaving" && (n.atom===inspected || n.atoms?.includes(inspected)));
+  const changed=fraction===1 && !product && source?.atoms.some(i=>model.productAtoms?.includes(i));
   const changing=fraction>0 && fraction<1?valences.flatMap((v,i)=>v.before!==v.after?[i]:[]):[];
-  return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">{failed&&<p>3D graphics are unavailable. Choose the projection to inspect this step.</p>}</div>
+  return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">
+    {inspected!=null && valences[inspected] && <CanvasNote anchor={()=>projected.current[inspected]} refresh={refreshNote}>
+      {(molecule || departed) && <strong>{departed?departed.label:<>{changed?"From ":""}<CompoundName compound={molecule} readOnly/></>}</strong>}
+      {valences[inspected].name} {inspected+1} · Valence {current(inspected,fraction)} · Usual {valences[inspected].usual}
+    </CanvasNote>}
+  </div>
     <div className="stageNotes">
     {children}
-    <div className="routeSceneKey" aria-label="Compounds and atom labels">
-      {[...(model.participants??[]),...(model.productStructure?[{structure:model.productStructure,atoms:model.productAtoms,target:true}]:[])].map((p,i)=>
-        <button type="button" key={i} aria-pressed={selection?.atoms===p.atoms} onClick={e=>onSelect({
-          term:e.currentTarget.textContent,atoms:p.atoms,changes:p.changes,endpoint:p.target?"end":undefined
-        })}>{p.target?"Target · ":""}{p.label??<MoleculeName structure={p.structure} fallback={p.target?"Product structure":"Input "+(i+1)}/>}</button>)}
-    </div>
     <small>Select a compound to highlight its atoms. Drag to rotate and scroll to zoom.</small>
     {!!selection?.changes?.length && <p>{selection.changes.join(" · ")}</p>}
     {!!model.coordination?.length && <small>Dashed blue bonds show ether oxygen coordination to Mg.</small>}
-    {inspected!=null && valences[inspected] && <output>{valences[inspected].name} {inspected+1} · Valence {current(inspected,fraction)} · Usual {valences[inspected].usual}</output>}
     {changing.length>0 && <p className="changingValence"><b>Changing valence</b> · {changing.map(i=>model.symbols[i]+(i+1)+" "+valences[i].before+" → "+valences[i].after).join(" · ")}</p>}
     </div></>;
 }

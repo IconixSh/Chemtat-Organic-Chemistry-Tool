@@ -7,7 +7,6 @@
 .studio [hidden] { display:none!important }
 .studio .masthead,.studio .workspaceTitle {padding:0 22px;min-height:48px;margin:0;display:flex;align-items:center;gap:15px;border-bottom:1px solid var(--rim)}
 .studio .workspaceHome {display:flex;align-items:center;gap:10px;color:white;font:650 18px "Segoe UI",sans-serif;text-decoration:none}
-.studio .workspaceHome b {background:#153f43;color:var(--mint);border:1px solid #38847f;padding:3px 5px;border-radius:6px;font:700 17px Arial}
 .studio .workModes button,.studio .synthesisTabs button {font:500 14px "Segoe UI",sans-serif;background:none;color:#bdcad8;box-shadow:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:12px 4px}
 .studio .workModes button[aria-pressed=true],.studio .synthesisTabs button[aria-selected=true],.studio .workModes button:hover,.studio .synthesisTabs button:hover {color:var(--mint);background:none;box-shadow:none;border-color:var(--mint)}
 .studio .workspaceTitle {background:var(--dock);justify-content:flex-start;gap:32px}
@@ -17,13 +16,16 @@
 .studio .synthesisTabs button[aria-selected=true] {background:#1b2532}
 .studio [role=tabpanel] {padding:14px 18px}
 .studio .routePlanner>form:not([hidden]),.studio #named-panel:not([hidden]),.studio .routeMechanism {background:#f8fafc;padding:22px;border-radius:8px;max-width:1420px;margin:auto}
+.studio #named-panel:not([hidden]) {width:calc(100% - 36px);margin:14px auto}
+.studio #named-panel>label {display:block;margin:0 0 14px;text-transform:none}
+.studio #named-panel input[type=search],.studio #named-panel .nameResults button {border-radius:6px}
+.studio #named-panel .nameResults {padding:0 8px 0 0;scrollbar-width:thin;scrollbar-color:#8a9cad transparent}
 .studio .routePlanner>form h2,.studio .routePlanner legend {font:600 20px "Segoe UI",sans-serif}
-.studio .routePlanner>form .plannerFields>div:first-child {padding-right:18px;border-right:1px solid var(--line)}
+.studio .plannerLibrary {min-width:0}
+.studio .plannerLibrary>summary {cursor:pointer;font:600 17px "Segoe UI",sans-serif;padding:8px 0}
 .studio .routePlanner>form :is(input,select,button) {border-radius:6px}
-.studio .routePlanner>.resultHeader,.studio .exampleBar {display:flex;gap:12px;align-items:center;margin:0 0 12px;flex-wrap:wrap;color:white}
-.studio .routePlanner>.resultHeader h2,.studio .exampleBar h2 {margin:0;color:white;font:600 19px/1.2 "Segoe UI",sans-serif;letter-spacing:-.02em}
-.studio .exampleBar span {color:var(--mint);background:#233c43;border-radius:4px;padding:3px 7px;font-size:12px}
-.studio .exampleBar small {margin-left:auto;color:#becbd8;font-size:13px}
+.studio .routePlanner>.resultHeader {display:flex;gap:12px;align-items:center;margin:0 0 12px;flex-wrap:wrap;color:white}
+.studio .routePlanner>.resultHeader h2 {margin:0;color:white;font:600 19px/1.2 "Segoe UI",sans-serif;letter-spacing:-.02em}
 .studio .routePlanner>.resultHeader button {font-size:14px;padding:7px 12px;border-radius:5px}
 .studio .routePlanner>.resultHeader .primary {background:var(--mint);border-color:transparent;color:var(--shell)}
 .studio .routePlanner>.resultHeader .primary:hover {background:white}
@@ -39,15 +41,11 @@
 .studioSequence .routeLine button:focus-visible {outline-offset:1px}
 .studio .studioSequence .routeAnimTools {margin:0;color:#d5dfea;gap:9px;justify-content:flex-start}
 .studioSequence .stageCounter {font-size:14px;border-right:1px solid var(--rim);padding:0 15px 0 5px}
-.elementStrip {display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
-.elementStrip span {color:var(--ice);margin:0 4px}
 .studioSequence .routeAnimTools button,.studioSequence .timeline .studioTool,.studioSequence .studioRail button {
   color:#edf4fc;background:var(--dock);border:1px solid var(--rim);display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:5px 10px;font:500 13px/1.25 "Segoe UI",sans-serif;border-radius:5px;
 }
-.studioSequence .elementStrip i {width:12px;height:12px;border-radius:50%;border:1px solid #ffffff55}
-.studio .studioSequence .routeAnimTools .projectionToggle {margin-left:auto}
 .studioSequence :is(.routeAnimTools,.studioRail,.timeline) button:not(.playSequence):is(:hover:enabled,[aria-pressed=true]) {background:#204649;color:var(--mint);border-color:#39887f;outline:none}
-.projectionToggle,.playSequence {display:inline-flex;align-items:center;gap:6px}
+.playSequence {display:inline-flex;align-items:center;gap:6px}
 .studioSequence .reactionStage {
   display:grid;grid-template-areas:"rail model notes" "rail timeline notes";align-items:stretch;
   grid-template-columns:48px minmax(0,1fr) clamp(286px,25vw,392px);
@@ -70,21 +68,17 @@
 .studioSequence .stageNotes details {padding:9px 0;margin:0;border-top:1px solid var(--rim)}
 .studioSequence .stageNotes .highlightStatus {color:#e3d2ff}
 .studioSequence .stageNotes button:not(.chemicalReference,[aria-pressed=true]) {background:#344154;color:white;border:1px solid #53617a}
-.studioSequence .stageNotes .resonanceBody,.studioSequence .stageNotes .resonanceBody p {color:var(--ink);background:white}
 .studioSequence .reactionStage>.timeline {background:var(--dock);color:white;display:flex;align-items:center;gap:9px;padding:10px;flex-wrap:wrap;min-width:0}
-.studioSequence .timeline .stageTrack {display:flex;gap:4px;width:100%;min-width:0}
-.studioSequence .timeline .stageTrack button {
-  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 8px;
-  border:0;border-top:2px solid #63768c;background:#303d50;color:#d3e0ed;text-align:left;font-size:12px
+.studioSequence .timeline .currentStage {
+  width:100%;min-width:0;overflow-wrap:anywhere;font-size:14px;color:#d7e4f1;
 }
-.studioSequence .timeline .stageTrack span {font-weight:600;margin-right:6px}
-.studioSequence .timeline .stageTrack button[aria-current=step] {background:#19484b;border-color:var(--mint);color:#d7fff8}
+.studioSequence .timeline .currentStage strong {color:var(--mint);margin-right:6px;white-space:nowrap}
 .studioSequence .timeline input {flex:1 1 50px;min-width:40px;accent-color:var(--mint)}
 .studioSequence .timeline .playSequence {background:var(--mint);border:none;border-radius:5px;color:#0f292c;font:600 14px "Segoe UI",sans-serif;padding:8px 13px}
 .studioSequence .timeline output {font-size:14px;color:#e5eef7}
 .studio .studioSequence.enlarged {background:var(--shell);min-height:100dvh}
 @media(min-width:901px){
-  .studio [role=tabpanel]:not([hidden]):has(.studioSequence:not(.enlarged)) {display:flex;flex-direction:column;height:calc(100dvh - 96px);min-height:630px}
+  .studio [role=tabpanel]:not([hidden]):has(.studioSequence:not(.enlarged)) {display:flex;flex-direction:column;height:calc(100dvh - 50px);min-height:630px}
   .studioSequence .reactionStage {min-height:385px}
   .studioSequence .studioRail {gap:3px}
   .studio [role=tabpanel]:not([hidden]) .routePlanner:has(.studioSequence),.studio .synthesisSequence:has(.studioSequence),.studio .studioSequence:not(.enlarged) {display:flex;flex-direction:column;flex:1;min-height:0}
@@ -96,7 +90,7 @@
   .studio .workspaceTitle h1 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .studio .workModes button,.studio .synthesisTabs button {font-size:13px;padding:6px}
   .studio [role=tabpanel] {padding:10px}
-  .studio .exampleBar small {display:none}
+  .studio #named-panel:not([hidden]) {width:calc(100% - 20px);margin:10px auto;padding:14px}
   .studioSequence .reactionStage,.studioSequence .reactionStage[data-panel=false] {
     grid-template-areas:"rail" "model" "timeline" "notes";grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(265px,46dvh) auto auto;
   }
@@ -109,11 +103,22 @@
 }
 @media(max-width:580px){
   .studio .masthead .workspaceHome {font-size:0;gap:0}
-  .studio .stageCounter,.studio .elementStrip span {display:none}
+  .studio .stageCounter {display:none}
   .studio .studioSequence .routeAnimTools {gap:5px}
-  .studio .studioSequence .elementStrip {gap:3px}
   .studio .studioSequence .routeAnimTools button {padding:5px 6px;font-size:12px;gap:4px}
-  .studioSequence .timeline .stageTrack button {font-size:0}
-  .studioSequence .timeline .stageTrack span {font-size:12px}
   .studioSequence .routeLine {padding:6px}
 }
+.selectedReagents {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.selectedReagent {display:inline-flex;align-items:center;vertical-align:middle;gap:5px;max-width:100%;padding:2px 3px 2px 9px;background:#ddf2ef;color:#12564e;border-radius:6px;font-size:14px;margin-block:2px}
+.selectedReagent strong {overflow-wrap:anywhere;font-weight:600}
+.studio .routePlanner .selectedReagent button {display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0;margin:0;border:0;background:transparent;color:inherit;font:20px/1 Arial,sans-serif}
+.studio .routePlanner .selectedReagent button:hover {background:#bfddd8;color:#102e30}
+.moleculeStrip {display:flex;align-items:center;flex:1 1 240px;min-width:0;gap:6px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#576b81 transparent;padding:3px}
+.moleculeStrip button {flex:none;white-space:nowrap;max-width:none}
+.routeLine .lineCompound {position:relative}
+.compoundHover {position:absolute;z-index:2;pointer-events:none;left:12px;top:12px;max-width:calc(100% - 80px);padding:6px 10px;background:#182732;color:white;border-radius:5px;font:500 14px/1.3 "Segoe UI",sans-serif;overflow-wrap:anywhere}
+.lineCompound .compoundHover {display:none;inset:auto 2px 2px;max-width:none;padding:4px;font-size:12px}
+.lineCompound:is(:hover,:focus-visible) .compoundHover {display:block}
+
+.studio .modelPaper[data-pan=true] :is(.molecularStage,.cameraCanvas,canvas,.atomTarget),
+.studio .reactionStage:has(.studioTool[aria-label="Pan view"][aria-pressed=true]) .routeAtomScene canvas{cursor:move}

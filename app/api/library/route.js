@@ -23,10 +23,10 @@ async function load(key,data){
 
 export async function GET(request){
   const params=new URL(request.url).searchParams;
-  const query=(params.get("q")??"").trim(),mode=params.get("mode")??"name",smiles=params.get("smiles");
-  if(query.length>100 || !["name","role"].includes(mode) || (smiles!==null && (!smiles || smiles.length>512)))
+  const query=(params.get("q")??"").trim(),mode=params.get("mode")??"name";
+  if(query.length>100 || !["name","role"].includes(mode) || params.has("smiles"))
     return Response.json({error:"Invalid library query."},{status:400});
-  const data=smiles===null?{query,mode}:{smiles};
+  const data={query,mode};
   const key=JSON.stringify(data),cached=cache.get(key);
   if(cached?.until>Date.now())return Response.json(cached.body);
   if(!pending.has(key)){
