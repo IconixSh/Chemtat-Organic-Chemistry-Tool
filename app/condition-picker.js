@@ -18,6 +18,7 @@ function parts(condition){
 function normalize(text){
   return text.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 }
+const aliases=new Map(library.map(([name,,synonyms])=>[name,synonyms]));
 const choices=[...individual,...catalog.map(c=>({id:c.id,name:c.reagent,formula:c.reagentFormula??"",parts:parts(c),titles:c.rules?.map(r=>r.title).join(" ")??""}))];
 const structures=new Map(library.filter(([,s])=>s).map(([name,s])=>[normalize(name),s]));
 const formulas=new Map([["(C₂H₅)₂O","CCOCC"],["CH₃CHO","CC=O"],["H₂O","O"],["HCHO","C=O"],["THF","C1CCOC1"]]);
@@ -39,7 +40,8 @@ export default function ConditionPicker({value,onChange,autoFocus=false}){
   const input=useRef(null);
   const selected=value.map(id=>choices.find(x=>x.id===id));
   const term=normalize(query);
-  const matches=term?choices.filter(x=>normalize([x.name,x.formula,x.titles,...(x.parts??[]).map(p=>p.name)].join(" ")).includes(term)):[];
+  const matches=term?choices.filter(x=>[x.name,x.formula,x.titles,...(aliases.get(x.name)??[]),...(x.parts??[]).map(p=>p.name)]
+    .some(text=>text && normalize(text).includes(term))):[];
   const size=6;
   const exact=term && matches.find(item=>normalize(item.name)===term || normalize(item.formula)===term);
   // A precise name should beat longer conditions containing the same words.

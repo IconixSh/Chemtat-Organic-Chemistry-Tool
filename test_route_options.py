@@ -13,6 +13,30 @@ def check(groups, start="CCBr", target="CCO", **options):
 
 
 class RouteOptions(unittest.TestCase):
+    def test_suggested_finish_is_separate_from_submitted_steps(self):
+        for tail in ([],[[]],[["hydroxide"]]):
+            result=check([["hydroxide"]]+tail,target="CC(=O)O")
+            self.assertEqual(result["verdict"],"unsupported" if tail else "different")
+            self.assertEqual(result["keepSteps"],1)
+            self.assertEqual(len(result["stages"]+result["outcomes"]),1)
+            step,=result["suggestedSteps"]
+            self.assertEqual((step["reactant"],step["product"]),("CCO","CC(=O)O"))
+            self.assertTrue(step["animation"])
+        self.assertNotIn("suggestedSteps",check([["hydroxide"]]))
+        self.assertNotIn("suggestedSteps",check([["ethanolic-base"]],"CCC(Br)C","C=CCC"))
+
+    def test_method_help_respects_limits_and_finds_earlier_intermediate(self):
+        options=dict(target="CC(=O)O",depth=3,reagents=["acid-hydration","dichromate-reflux"])
+        result=check([["ethanolic-naoh"]],**options)
+        self.assertEqual([s["product"] for s in result["suggestedSteps"]],["CCO","CC(=O)O"])
+        self.assertIn("hint",check([["ethanolic-naoh"]],**dict(options,depth=2)))
+        self.assertIn("hint",check([["hydroxide"]],target="CC(=O)O",reagents=["acid-hydration"]))
+        wrong=check([["hydroxide"],["dichromate-reflux"]],target="CC=O",depth=2)
+        self.assertEqual(wrong["keepSteps"],1)
+        self.assertEqual(wrong["suggestedSteps"][0]["product"],"CC=O")
+        overshot=check([["hydroxide"],["dichromate-reflux"]])
+        self.assertEqual((overshot["keepSteps"],overshot["suggestedSteps"]),(1,[]))
+
     def test_distinct_intermediates_and_ranking(self):
         paths=routes()
         self.assertEqual(len(paths[0]),1)
@@ -60,6 +84,15 @@ class RouteOptions(unittest.TestCase):
             self.assertEqual(checked["verdict"],"match" if step["product"]=="C=CCC" else "different")
         self.assertEqual(check([["hydroxide"],["esterification"]],target="CCOC(C)=O",
                                partners=["","ethanoic acid"])["verdict"],"match")
+
+    def test_alcoholic_sodium_hydroxide(self):
+        for group in [["ethanolic-naoh"],["component:NaOH","component:C₂H₅OH"]]:
+            result=check([group],target="C=C")
+            self.assertEqual(result["verdict"],"match")
+            step=result["outcomes"][0]
+            self.assertEqual(step["mechanism"],"E2")
+            self.assertEqual(len(step["animation"]["motion"]),101)
+        self.assertEqual(check([["component:NaOH"]])["verdict"],"match")
 
     def test_grouped_grignard(self):
         groups=[["component:Mg","component:(C₂H₅)₂O"],["component:CH₃CHO"],["component:H₂O"]]

@@ -65,6 +65,7 @@
   ["Sodium ethoxide","[Na+].CC[O-]",["NaOEt","Williamson ether synthesis"],["nucleophile","base"],["ethoxide"]],
   ["Hydrogen bromide","Br",["HBr","hydrobromic acid"],["hydrohalogenation reagent"],["hbr","radical-hbr"]],
   ["Hydrogen chloride","Cl",["HCl","hydrochloric acid"],["hydrohalogenation reagent"],["hcl"]],
+  ["Alcoholic sodium hydroxide","[Na+].[OH-].CCO",["Alcoholic NaOH","Ethanolic NaOH","Ethanolic sodium hydroxide","NaOH in ethanol","NaOH (alc)","alc NaOH","NaOH / EtOH","sodium hydroxide in ethanol"],["base","elimination","E2"],["ethanolic-naoh"]],
   ["Potassium hydroxide","[K+].[OH-]",["KOH"],["base"],["ethanolic-base"]],
   ["Dess–Martin periodinane","CC(=O)OI1(C2=CC=CC=C2C(=O)O1)(OC(=O)C)OC(=O)C",["DMP","Dess-Martin periodinane"],["oxidizing agent","oxidant"],["dmp"]],
   ["Sodium borohydride","[Na+].[BH4-]",["NaBH4"],["reducing agent","reductant"],["borohydride"]],

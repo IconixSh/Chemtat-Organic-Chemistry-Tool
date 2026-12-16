@@ -23,8 +23,9 @@ class LibraryTests(unittest.TestCase):
         salt=record("Sodium hydroxide","[OH-].[Na+]","PubChem")
         with patch("chemical_library.chebi",return_value=[ion]),patch("chemical_library.pubchem",return_value=[salt]):
             rows=search("sodium hydroxide","name")["results"]
-        self.assertEqual(len(rows),2)
-        self.assertFalse(rows[1]["rules"])
+        self.assertEqual(len(rows),3)
+        self.assertFalse(next(r for r in rows if r["name"]=="Hydroxide")["rules"])
+        self.assertEqual(local("alcoholic NaOH","name")[0]["rules"],["ethanolic-naoh"])
         self.assertEqual(len(rows[0]["sources"]),2)
         self.assertIn("hydroxide",rows[0]["rules"])
 

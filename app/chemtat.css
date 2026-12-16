@@ -139,6 +139,12 @@
 .methodRow>div:last-child,.methodActions{display:flex;gap:6px;justify-content:flex-end}
 .methodFeedback{padding:10px 14px;border-left:3px solid #c47c0c;background:#fff6df;margin-bottom:8px;color:#49330b}
 .methodFeedback[data-verdict=match]{color:#075446;background:#e1f8f2;border-color:#08766d}
+.methodHelp{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px;color:#172b46}
+.methodHelp>div{width:100%}
+.methodHelp>div button{margin-left:12px}
+.workspace.studio .methodHelp>button{flex:1 1 320px;text-align:left;white-space:normal;padding:10px 14px;border:1px solid #a6bce3;background:#f6f9ff;color:#172b46}
+.workspace.studio .methodHelp>button:is(:hover,[aria-pressed=true]){background:#e4ebff;border-color:#213eb7}
+.methodHelp small{display:block;margin-top:4px;line-height:1.45;color:#324966}
 .methodBranches{flex-wrap:wrap;margin:10px 0}
 .methodBranches button{display:grid;gap:5px;max-width:240px;white-space:normal}
 .methodBranches img{width:100%;height:95px;object-fit:contain}

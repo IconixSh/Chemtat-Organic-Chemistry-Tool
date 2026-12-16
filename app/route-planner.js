@@ -21,13 +21,13 @@ async function post(path,body,signal){
   return result;
 }
 
-function BondAnimation({step,steps,replaceStep}){
+function BondAnimation({step,steps,replaceStep,initialStage=0}){
   const sequence=!!steps;
   const command=useRef(null);
   const [layers,setLayers]=useState({labels:true,layers:true,panel:true,grid:true});
   const toggle=name=>setLayers(v=>({...v,[name]:!v[name]}));
   const [projection,setProjection]=useState(false);
-  const [t,seek]=useState(0),[playing,play]=useState(false);
+  const [t,seek]=useState(initialStage*100),[playing,play]=useState(false);
   const [held,hold]=useState(false);
   const [reason,setReason]=useState(null);
   const reasonId=useId();
@@ -360,7 +360,7 @@ function StepDetails({step,linked,pause,useAlternative}){
   </>;
 }
 
-function SequenceAnimation({steps,replaceStep}){
+function SequenceAnimation({steps,replaceStep,startAt=0}){
   useEffect(()=>{
     // Visible molecules queue first. Warm later intermediates before scrubbing.
     for(const step of steps){
@@ -382,7 +382,8 @@ function SequenceAnimation({steps,replaceStep}){
     }));
   });
   return <section className="synthesisSequence" aria-label="3D reaction sequence">
-    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep}/>
+    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep}
+      initialStage={Math.max(0,stages.findIndex(s=>s.number===startAt+1))}/>
   </section>;
 }
 
@@ -667,6 +668,7 @@ export function NamedReactions({onPlan}){
 }
 
 function MethodEditor({form,route,onBack}){
+  const [preview,setPreview]=useState(null);
   const [groups,setGroups]=useState([{conditions:[],partner:form.partner||"",id:0}]);
   const [editing,edit]=useState(0), nextId=useRef(1);
   const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -679,18 +681,21 @@ function MethodEditor({form,route,onBack}){
   async function check(picks={}){
     const controller=new AbortController();
     pending.current=controller;
-    setBusy(true);setError("");
+    setBusy(true);setError("");setPreview(null);
     try{
-      const response=await post("/api/plan",{mode:"check-method",reactant:form.reactant,target:form.target,
+      const response=await post("/api/plan",{...plannerRequest(form),mode:"check-method",
         groups:groups.map(g=>g.conditions),partners:groups.map(g=>g.partner),picks},controller.signal);
       setResult({...response,picks});
     }catch(e){if(!controller.signal.aborted)setError(e.message);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
   const steps=result && [...result.stages,...(result.branchStep==null?result.outcomes:[])];
+  const keep=result?.keepSteps;
+  const suggested=result?.suggestedSteps;
+  const displayed=preview===null?steps:[...steps.slice(0,keep),...suggested];
   const titles={match:"Target reached",different:"Different product",unsupported:"Step not verified",choose:"Choose a product"};
   return <>
-    <ResultHeader title={result?titles[result.verdict]:"Check your method"} action="Back to routes" onEdit={onBack}>
+    <ResultHeader title={keep?"How to finish your method":result?titles[result.verdict]:"Check your method"} action="Back to routes" onEdit={onBack}>
       {result && <button type="button" onClick={()=>{edit(result.branchStep??Math.min(result.stages.length,groups.length-1));setResult(null);}}>Edit method</button>}
     </ResultHeader>
     {!result?<form className="methodEditor" onSubmit={e=>{e.preventDefault();check();}}>
@@ -723,14 +728,28 @@ function MethodEditor({form,route,onBack}){
       </fieldset>
     </form>:<>
       <div className="methodFeedback" data-verdict={result.verdict} role="status">
-        {result.message} Target <b><MoleculeName structure={route.at(-1).product}/></b>
+        {result.message} {result.hint} Target <b><MoleculeName structure={route.at(-1).product}/></b>
         {!!steps.length && result.verdict!=="match" && <> · {result.verdict==="different"?"Predicted product":"Product so far"} <b><MoleculeName structure={steps.at(-1).product}/></b></>}
       </div>
+      {keep && <section className="methodHelp" aria-label="Suggested completion">
+        <div><strong>Keep {keep===1?"step 1":"steps 1–"+keep}.</strong>{" "}
+          {suggested.length===0?"You already reached the target. Stop here.":<>
+            {keep<groups.length?"Replace the remaining steps":"Continue"} from <b><MoleculeName structure={steps[keep-1].product}/></b>.
+            {" "}Select a suggested step to see it in 3D.
+          </>}
+          {preview!==null && <button type="button" onClick={()=>setPreview(null)}>Show my attempt</button>}
+        </div>
+        {suggested.map((s,i)=><button key={i} type="button" aria-pressed={preview===i}
+          onClick={()=>setPreview(i)}>
+          <strong>Step {keep+i+1} · {s.reagent}</strong> {s.reagentFormula} → <MoleculeName structure={s.product}/>
+          <small>{s.rationale || s.title}</small>
+        </button>)}
+      </section>}
       {result.branchStep!=null && <div className="methodBranches">{result.outcomes.map((step,i)=>
         <button type="button" key={i} disabled={busy} onClick={()=>check({...result.picks,[result.branchStep]:i})}>
           <img src={step.image} alt={step.productFormula}/><MoleculeName structure={step.product}/><small>{step.reagent}</small>
         </button>)}</div>}
-      {!!steps.length && <SequenceAnimation key={steps.length} steps={steps}/>}
+      {!!displayed.length && <SequenceAnimation key={displayed.length+"-"+preview} steps={displayed} startAt={preview===null?0:keep+preview}/>}
       {error && <p role="alert">{error}</p>}
     </>}
   </>;
