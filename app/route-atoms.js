@@ -242,7 +242,6 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
   const molecule=fraction===1?product??source:source??product;
   const departed=fraction===1 && !product && model.annotations?.find(n=>n.kind==="leaving" && (n.atom===inspected || n.atoms?.includes(inspected)));
   const changed=fraction===1 && !product && source?.atoms.some(i=>model.productAtoms?.includes(i));
-  const changing=fraction>0 && fraction<1?valences.flatMap((v,i)=>v.before!==v.after?[i]:[]):[];
   return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">
     {inspected!=null && valences[inspected] && <CanvasNote anchor={()=>projected.current[inspected]} refresh={refreshNote}>
       {(molecule || departed) && <strong>{departed?departed.label:<>{changed?"From ":""}<CompoundName compound={molecule} readOnly/></>}</strong>}
@@ -254,6 +253,5 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
     <small>Select a compound to highlight its atoms. Drag to rotate and scroll to zoom.</small>
     {!!selection?.changes?.length && <p>{selection.changes.join(" · ")}</p>}
     {!!model.coordination?.length && <small>Dashed blue bonds show ether oxygen coordination to Mg.</small>}
-    {changing.length>0 && <p className="changingValence"><b>Changing valence</b> · {changing.map(i=>model.symbols[i]+(i+1)+" "+valences[i].before+" → "+valences[i].after).join(" · ")}</p>}
     </div></>;
 }

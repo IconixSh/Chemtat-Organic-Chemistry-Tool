@@ -15,6 +15,9 @@
 .studio .synthesisTabs button {padding-inline:10px}
 .studio .synthesisTabs button[aria-selected=true] {background:#1b2532}
 .studio [role=tabpanel] {padding:14px 18px}
+/* Only the active synthesis panel should take over the workspace. */
+.workspace.studio .workspaceTitle:has(~ :is(#planner-panel,#forward-panel):not([hidden]) > .routePlanner > .resultHeader) {display:none}
+.studio :is(#planner-panel,#forward-panel):has(> .routePlanner > .resultHeader) {padding:8px 10px}
 .studio .routePlanner>form:not([hidden]),.studio #named-panel:not([hidden]),.studio .routeMechanism {background:#f8fafc;padding:22px;border-radius:8px;max-width:1420px;margin:auto}
 .studio #named-panel:not([hidden]) {width:calc(100% - 36px);margin:14px auto}
 .studio #named-panel>label {display:block;margin:0 0 14px;text-transform:none}
@@ -24,7 +27,7 @@
 .studio .plannerLibrary {min-width:0}
 .studio .plannerLibrary>summary {cursor:pointer;font:600 17px "Segoe UI",sans-serif;padding:8px 0}
 .studio .routePlanner>form :is(input,select,button) {border-radius:6px}
-.studio .routePlanner>.resultHeader {display:flex;gap:12px;align-items:center;margin:0 0 12px;flex-wrap:wrap;color:white}
+.studio .routePlanner>.resultHeader {display:flex;gap:8px 12px;align-items:center;margin:0 0 8px;flex-wrap:wrap;color:white}
 .studio .routePlanner>.resultHeader h2 {margin:0;color:white;font:600 19px/1.2 "Segoe UI",sans-serif;letter-spacing:-.02em}
 .studio .routePlanner>.resultHeader button {font-size:14px;padding:7px 12px;border-radius:5px}
 .studio .routePlanner>.resultHeader .primary {background:var(--mint);border-color:transparent;color:var(--shell)}
@@ -86,8 +89,8 @@
 .studioSequence .timeline output {font-size:14px;color:#e5eef7}
 .studio .studioSequence.enlarged {background:var(--shell);min-height:100dvh}
 @media(min-width:901px){
-  .studio [role=tabpanel]:not([hidden]):has(.studioSequence:not(.enlarged)) {display:flex;flex-direction:column;height:calc(100dvh - 50px);min-height:630px}
-  .studioSequence .reactionStage {min-height:385px}
+  .studio :is(#planner-panel,#forward-panel):not([hidden]):has(.studioSequence:not(.enlarged)) {display:flex;flex-direction:column;height:100dvh;min-height:630px}
+  .studioSequence .reactionStage {min-height:350px}
   .studioSequence .studioRail {gap:3px}
   .studio [role=tabpanel]:not([hidden]) .routePlanner:has(.studioSequence),.studio .synthesisSequence:has(.studioSequence),.studio .studioSequence:not(.enlarged) {display:flex;flex-direction:column;flex:1;min-height:0}
 }

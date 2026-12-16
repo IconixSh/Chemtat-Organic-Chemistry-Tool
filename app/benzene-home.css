@@ -1,7 +1,3 @@
-main.chemHome,.workspace.studio .moleculeSearch.searchLanding{
- background:linear-gradient(90deg,#35538f0c 1px,transparent 1px),linear-gradient(#35538f0c 1px,transparent 1px),radial-gradient(ellipse at 50% 45%,#f7faff,#dfe8f7);
- background-size:42px 42px,42px 42px,cover
-}
 main.chemHome{
  position:relative;max-width:none;padding:0;margin:0;color:var(--p-ink);font-family:var(--font-text);
 }

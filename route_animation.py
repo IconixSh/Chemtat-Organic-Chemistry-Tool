@@ -32,6 +32,8 @@ def leaving_groups(model, group):
             name={"Br":"Bromide","Cl":"Chloride","I":"Iodide","F":"Fluoride"}[symbols[root]]
         elif composition=={"N":2} and any(n==3 and {a,b}==fragment for a,b,n in bonds):
             name="Nitrogen (N₂)"
+        elif group.startswith("acyl-") and symbols[root]=="O" and composition["O"]==2:
+            name="Carboxylate"
         elif group=="acylation" and composition=={"C":2,"H":3,"O":2}:
             name="Acetate"
         elif group=="chromate-cleavage" and symbols[root]=="Cr":
@@ -142,7 +144,8 @@ def added_reagent(model,group,geometry):
         if [symbols[i] for i in indices]!=elements:
             return False
         origin=np.array(model["end"][center])
-        direction=np.array(model["end"][indices[0]])-origin
+        tip=next(i for i in indices if model["end"][i] is not None)
+        direction=np.array(model["end"][tip])-origin
         base=origin+3.5*direction/max(np.linalg.norm(direction),.001)
         for i,point in zip(indices,xyz-xyz[0]+base):
             model["start"][i]=point.round(3).tolist()
@@ -155,6 +158,15 @@ def added_reagent(model,group,geometry):
     for a,b,_ in model["after"]:
         if a in new and b not in new:gained[a]=b
         if b in new and a not in new:gained[b]=a
+    if group=="amide-reduction" and len(new)==2 and all(symbols[i]=="H" and i in gained for i in new):
+        # Map both hydrides to a single representative donor in this net view.
+        base=len(symbols)
+        symbols.extend(["Al","H","H"])
+        model["start"].extend([None]*3)
+        model["end"].extend([None]*3)
+        supplier([base,*new,base+1,base+2],"[AlH4-]","Aluminium hydride donor",gained[new[0]])
+        model["action"]="Two hydrogens from aluminium hydride replace the carbonyl oxygen. The C–N bond stays intact. This net view combines consecutive transfers and omits aluminium-containing waste and workup."
+        return
     if group in ("hydrogen","nickel-hydrogenation") and len(new) in (2,4) and all(symbols[i]=="H" and i in gained for i in new):
         sites=sorted(set(gained.values()))
         if len(sites)!=2:return

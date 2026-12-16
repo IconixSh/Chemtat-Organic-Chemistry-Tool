@@ -18,6 +18,7 @@ from grignard_animation import add_ether, water_transfer
 from standalone_reactions import STANDALONE
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_animation import added_reagent, describe_changes, leaving_groups
+from textbook_animations import ACYL, ammonia_stages, carbonyl_stages, net_products
 
 CATALOG = json.loads(Path(__file__).with_name("route_rules.json").read_text(encoding="utf-8"))
 COMPONENTS=json.loads(Path(__file__).with_name("reagent_components.json").read_text(encoding="utf8"))
@@ -34,6 +35,9 @@ for entry in NAMED:
         CATALOG.append(dict(id=entry["ids"][0],reagent=entry["reagent"],reagentFormula=entry["reagentFormula"],rules=[rule]))
 # Introductory-course preference; every other modeled reagent remains searchable.
 TEXTBOOK_GROUPS=set("""
+acyl-water acyl-ammonia acyl-alcohol acyl-amine alkyl-ammonia alcohol-chlorination
+amide-hydrolysis amide-reduction hydroxynitrile benzene-chlorination benzene-ethylation
+phenol-nitration alkene-diol named-11a
 activated-mno2 dichromate-alcohol oxidative-ozonolysis hydroxide iodide ethoxide ethanolic-base acetate-alkylation carboxylate-alkylation
 acid-hydration hydroboration-oxidation hbr hcl radical-hbr hydrogen nickel-hydrogenation
 borohydride nitro-reduction acid-reduction aldehyde-oxidation acylation acid-chloride
@@ -82,6 +86,14 @@ NAMES.update({"2-bromo-2,4-dimethylpentane":"CC(C)(Br)CC(C)C",
               "2,4-dimethylpent-2-ene":"CC(C)=CC(C)C",
               "2,4-dimethylpentan-3-ol":"CC(C)C(O)C(C)C"})
 MAX_VISITED = 500
+NAMES.update({"acetyl chloride":"CC(=O)Cl","ethanoyl chloride":"CC(=O)Cl","propanoyl chloride":"CCC(=O)Cl",
+              "acetic anhydride":"CC(=O)OC(C)=O","ethanoic anhydride":"CC(=O)OC(C)=O",
+              "ethylamine":"CCN","ethanamine":"CCN","methylamine":"CN","methanamine":"CN",
+              "acetamide":"CC(N)=O","ethanamide":"CC(N)=O","n-methylethanamide":"CNC(C)=O",
+              "aniline":"Nc1ccccc1","phenylamine":"Nc1ccccc1","n-phenylethanamide":"CC(=O)Nc1ccccc1",
+              "2-hydroxypropanenitrile":"CC(O)C#N","2-hydroxy-2-methylpropanenitrile":"CC(C)(O)C#N",
+              "ethane-1,2-diol":"OCCO","2-nitrophenol":"Oc1ccccc1[N+](=O)[O-]",
+              "4-nitrophenol":"Oc1ccc([N+](=O)[O-])cc1"})
 NAMES.update({"cyclohexanol":"OC1CCCCC1","cyclohexene":"C1=CCCCC1","adipic acid":"O=C(O)CCCCC(=O)O",
               "hexanedioic acid":"O=C(O)CCCCC(=O)O","hexane-1,6-dioic acid":"O=C(O)CCCCC(=O)O"})
 
@@ -404,6 +416,10 @@ def possible(mol, partner, enabled, extra=None):
             if [b.GetBondType() for b in mol.GetBonds() if b.GetBondType()!=Chem.BondType.SINGLE]!=[Chem.BondType.DOUBLE]:
                 continue
         if rule.get("substrate") and Chem.MolToSmiles(mol)!=rule["substrate"]: continue
+        if rule.get("symmetric"):
+            double=next(b for b in mol.GetBonds() if b.GetBondType()==Chem.BondType.DOUBLE)
+            ranks=Chem.CanonicalRankAtoms(mol,breakTies=False)
+            if ranks[double.GetBeginAtomIdx()]!=ranks[double.GetEndAtomIdx()]: continue
         if group["id"].startswith("library-donor-"):
             combinations=[(mol,group["donor"])]
         elif rxn.GetNumReactantTemplates()==2:
@@ -573,7 +589,7 @@ def alternative_reagents(step,partner,allowed,extra):
     for product,group,rule,inputs,_ in possible(Chem.MolFromSmiles(step["reactant"]),partner,allowed,extra):
         name=rule.get("reagent",group["reagent"])
         if product==step["product"] and name!=step["reagent"] and name not in alternatives:
-            partner_reagent=group["id"]=="carboxylate-alkylation" or group["id"].startswith("library-donor-")
+            partner_reagent=group["id"] in ("carboxylate-alkylation","acyl-alcohol","acyl-amine") or group["id"].startswith("library-donor-")
             if partner_reagent:
                 parts=[dict(name=name,formula=formula(inputs[1]),image=drawing(inputs[1]),role="Nucleophile")]
             else:
@@ -660,7 +676,7 @@ def condition_roles(condition,formula_text):
 
 def modeled_step(previous,key,group,rule,inputs,product,name):
     step=dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
-                      reagentFormula=formula(inputs[1]) if group["id"]=="carboxylate-alkylation" else group["reagentFormula"],
+                      reagentFormula=formula(inputs[1]) if group["id"] in ("carboxylate-alkylation","acyl-alcohol","acyl-amine") else group["reagentFormula"],
                       inputFormulas=[formula(m) for m in inputs],productFormula=formula(product),
                       preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
                       publication=rule.get("publication"),
@@ -671,7 +687,11 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
                       hasBenzene=any(has_benzene_ring(m) for m in (*inputs, product)),
                       animation=schematic(inputs,product),mechanism=rule.get("mechanism"),
                       donor=rule.get("donor"),solvent=rule.get("solvent"))
-    if group["id"] in STAGES:
+    if group["id"] in ACYL or group["id"]=="hydroxynitrile":
+        step["stages"]=carbonyl_stages(group["id"],inputs,product,schematic,align_intermediate)
+    elif group["id"]=="alkyl-ammonia":
+        step["stages"]=ammonia_stages(inputs,product,schematic,align_intermediate)
+    elif group["id"] in STAGES:
         step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
     elif group["id"]=="oxidative-ozonolysis":
         step["stages"]=ozone_stages(inputs[0],key)
@@ -682,6 +702,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
     else:
         scene=step["animation"]
         leaving_groups(scene,group["id"])
+        net_products(scene,group["id"],reagent_geometry)
         if group["id"]=="water-stage":
             water_transfer(scene)
         elif group["id"]=="grignard-formation" or (group["id"].endswith("-stage") and "Mg" in scene["symbols"]):

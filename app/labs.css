@@ -47,11 +47,14 @@
   grid-template-columns:minmax(0,1fr) clamp(360px,30vw,475px);gap:var(--board-gap);align-items:start
 }
 .studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) {
+  padding:18px;border:0;border-radius:9px;overflow-wrap:anywhere
+}
+.studio .moleculeSearch .chemicalPreview>div:last-child {
   --ink:#ecf3fa;--mute:#bdd0e2;--accent:#6ae5d5;--highlight:#6ae5d5;--wash:#344255;--rule:#516077;--on-accent:#103632;
-  color:var(--ink);background:var(--dock);padding:18px;border:0;border-radius:9px;overflow-wrap:anywhere
+  color:var(--ink);background:var(--dock)
 }
 .studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) :is(summary,a) {color:var(--mint)}
-.studio :is(.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) button:not([aria-pressed=true]) {background:#344255;border-color:var(--studio-edge);color:#f0f6ff}
+.studio .moleculeSearch .chemicalPreview>div:last-child button:not([aria-pressed=true]) {background:#344255;border-color:var(--studio-edge);color:#f0f6ff}
 .studio :is(.stereoResult>div,.opticsControls,.moleculeSearch .chemicalPreview>div:last-child) button:hover {border-color:var(--mint)}
 .studio :is(.stereoResult>div,.opticsControls,.reactionAnalysis,.builderControls,.chemicalPreview>div:last-child) {scrollbar-width:thin;scrollbar-color:#71849a transparent}
 .studio :is(.stereoResult>div,.opticsControls,.reactionAnalysis) p {line-height:1.5}
@@ -167,7 +170,7 @@
   .exampleMeaning{grid-column:1/-1;grid-row:2}
   .stereoSketches{height:60px}
 }
-.studio .isomerWorkspace>small,.studio .tautomerExample,.studio .isomerCounting {color:#c4d2e0}
+.studio .isomerWorkspace>small,.studio .tautomerExample,.studio .isomerCounting {color:#324966}
 .studio .structuralLab .isomerEntry {margin:0}
 .studio .isomerExamples {margin-top:16px}
 .studio .isomerExample {color:#142c43;border:0;padding:18px}

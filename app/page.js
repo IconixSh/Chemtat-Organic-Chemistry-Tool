@@ -28,8 +28,18 @@ const initial = {substrate:"CCBr",generatedSubstrate:true, nucleophile:"Hydroxid
 const options = {
   nucleophile:["Ammonia","Hydroxide","Cyanide","Chloride","Bromide","Iodide","Methanol","Ethanol","Water"],
   solvent:["Water","Methanol","Ethanol","Acetone","DMSO","Acetonitrile","Ether","Hexane"],
-  strength:["auto","strong","weak"], temperature:["Low","Normal","High"]
+  strength:["weak","auto","strong"], temperature:["Low","Normal","High"]
 };
+
+function ConditionSlider({label,values,value,onChange}){
+  return <div className="conditionSlider">
+    <label><span>{label}</span><strong>{value}</strong>
+      <input type="range" aria-label={label} aria-valuetext={value} min="0" max={values.length-1}
+        step="1" value={values.indexOf(value)} onChange={e=>onChange(values[e.target.valueAsNumber])}/>
+    </label>
+    <div aria-hidden="true">{values.map(v=><span key={v}>{v}</span>)}</div>
+  </div>;
+}
 
 function MechanismLegend({row,contacts,fullscreen}){
   const substitution=row.family==="SN1" || row.family==="SN2";
@@ -294,8 +304,16 @@ export default function Page(){
     setForm({...form,substrate,reaction,generatedSubstrate:true}); setError("");setResult(null);navigate("substitution-elimination");
   }
   async function predict(e){
-    e.preventDefault();setBusy(true);setError("");setResult(null);
-    try{const response=await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,includeScoredPaths:true})});
+    e.preventDefault();
+    const request={...form,includeScoredPaths:true};
+    for(const key of ["nucleophile","solvent"]){
+      if(key==="nucleophile" && form.nucleophileSmiles)continue;
+      const match=options[key].find(v=>v.toLowerCase()===form[key].trim().toLowerCase());
+      if(!match){setError("Choose a supported "+conditionLabels[key].toLowerCase()+" from the suggestions."+(key==="nucleophile"?" You can also choose a donor from the chemical library.":""));return;}
+      request[key]=match;
+    }
+    setBusy(true);setError("");setResult(null);
+    try{const response=await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
       const data=await response.json();if(!response.ok)throw Error(data.error||"Prediction failed.");setResult(data);
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
@@ -326,32 +344,38 @@ export default function Page(){
   {isomerTopic==="stereochemistry" && <StereoCompare values={pair} change={setStructure} build={()=>openBuilder("isomerism")}/>}
   {mode==="polarimetry" && <StereoDemo/>}
   {mode==="named-reactions" && <NamedReactions onPlan={reaction=>{setRouteInput({slot:"named",reaction});navigate("organic-synthesis");}}/>}
-  {(mode==="organic-synthesis" || plannerVisited) && <div hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={()=>openBuilder("organic-synthesis")}/></div>}
+  {(mode==="organic-synthesis" || plannerVisited) && <div className="synthesisWorkspace" hidden={mode!=="organic-synthesis"}><RoutePlanner MechanismViewer={Results} built={routeInput} build={()=>openBuilder("organic-synthesis")}/></div>}
   <div hidden={mode!=="molecule-builder"}><Builder requestedDestination={buildSlot==="structural-isomerism"?"isomerism":buildSlot} sendToWorkspace={sendToWorkspace}/></div>
   <div hidden={mode!=="substitution-elimination"}><div className="predictorGrid">
   {result && <button type="button" className="primary newPrediction" onClick={()=>setResult(null)}>Predict new reaction</button>}
   <div className="predictorConditions" hidden={!!result}>
-  <form onSubmit={predict}>
-  <h2>Reaction conditions</h2>
+  <form className="predictScheme" onSubmit={predict} aria-busy={busy} onChange={()=>setError("")}>
+  <div className="schemeHeading"><h2>Reaction scheme</h2>
+  <label>Reaction<select value={form.reaction||"Compare pathways"} onChange={e=>setForm({...form,reaction:e.target.value})}>{["Compare pathways","SN1","SN2","E1","E2"].map(v=><option key={v}>{v}</option>)}</select></label></div>
+  <div className="schemeInputs">
+  <div className="schemeSubstrate">
   <MoleculeInput label="Substrate" placeholder="IUPAC name or SMILES" onBuild={()=>openBuilder("substitution-elimination")} onPlace={smiles=>setForm(prev=>({...prev,substrate:smiles,generatedSubstrate:true}))} generated={form.generatedSubstrate} required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value,generatedSubstrate:false})}/>
-  <label>Reaction<select value={form.reaction||"Compare pathways"} onChange={e=>setForm({...form,reaction:e.target.value})}>{["Compare pathways","SN1","SN2","E1","E2"].map(v=><option key={v}>{v}</option>)}</select></label>
-  {Object.entries(options).map(([key,values])=><label key={key}>{conditionLabels[key]}
-    <select value={form[key]} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}>
-      {key==="nucleophile" && form.nucleophileSmiles && !values.includes(form.nucleophile) && <option>{form.nucleophile}</option>}
-      {values.map(v=><option key={v}>{v}</option>)}
-    </select>
+  {bromoethane && <img src="/bromoethane.svg" alt="Bromoethane bond-line structure"/>}
+  </div>
+  <div className="schemeConditions">
+  {["nucleophile","solvent"].map(key=><label key={key}>{conditionLabels[key]}
+    <input type="search" required autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={"Choose "+conditionLabels[key].toLowerCase()}
+      onFocus={e=>e.target.select()} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}/>
+    <datalist id={"predict-"+key}>{options[key].map(v=><option key={v} value={v}/>)}</datalist>
   </label>)}
-  <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></form>
+  </div>
+  <div className="schemeUnknown"><span aria-hidden="true">?</span>Product</div>
+  </div>
+  <div className="schemeSettings">
+  {["strength","temperature"].map(key=><ConditionSlider key={key} label={conditionLabels[key]} values={options[key]} value={form[key]} onChange={value=>setForm({...form,[key]:value})}/>)}
+  <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></div>
+  {error && <p role="alert">{error}</p>}</form>
   {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>
     <ChemicalLibrary actions={entry=>entry.smiles && <div className="libraryActions"><button type="button" onClick={()=>fromBuilder(entry.smiles,"Compare pathways")}>Use as predictor substrate</button>
       <button type="button" disabled={!entry.donor} onClick={()=>{setForm({...form,nucleophile:entry.name,nucleophileSmiles:entry.smiles});setResult(null);setError("");navigate("substitution-elimination");}}>Use as nucleophile</button>
       {!entry.donor && <small>No single supported donor site in this structure.</small>}</div>}/>
   </details>}
   </div>
-  {result?<Results result={result} embedded={false}/>:<section className="analysis" aria-busy={busy}>{error?<p role="alert">{error}</p>:<><h2>Reaction scheme</h2><div className="scheme">
-      <figure>{bromoethane?<img src="/bromoethane.svg" alt="Bromoethane bond-line structure"/>:<span>{form.generatedSubstrate?<MoleculeName structure={form.substrate}/>:form.substrate||"—"}</span>}<figcaption>{bromoethane?"Bromoethane":"Substrate"}</figcaption></figure>
-      <div className="reactionArrow"><span>{form.nucleophile}</span><i aria-hidden="true"/><small>{form.solvent}</small></div>
-      <span className="pendingProduct">Product</span></div>
-      <p role="status" className="schemeNote">{busy?"Generating structures and mechanism frames…":"Run the prediction to see products and explore the mechanism in 3D."}</p></>}</section>}
+  {result && <Results result={result} embedded={false}/>}
   </div></div></MoleculePlacement.Provider></main>}</>;
 }

@@ -133,9 +133,11 @@
  .workspace.studio .masthead{
    position:fixed;inset:0 auto 0 0;z-index:12;width:var(--sidebar);flex-flow:column nowrap;
    padding:0 6px 10px;gap:12px;justify-content:flex-start;border-right:1px solid #d8dfeb;
-   overflow-y:auto;scrollbar-width:thin
+   overflow-x:hidden;overflow-y:auto;scrollbar-width:none
  }
- .workspace.studio .workspaceHome{font-size:0;gap:0;min-height:50px}
+ .workspace.studio .masthead::-webkit-scrollbar{display:none}
+ .workspace.studio .masthead>strong{max-width:100%}
+ .workspace.studio .workspaceHome{font-size:0;gap:0;min-height:50px;max-width:100%}
  .workspace.studio .masthead .workModes{display:flex;flex-flow:column nowrap;gap:6px;overflow:visible;width:100%;padding:0}
  .workspace.studio .masthead .workModes button,.workspace.studio .sidebarSize{
    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
@@ -465,4 +467,100 @@
 }
 @media(min-width:520px) and (max-width:900px){
   .moleculeProfile .sendMolecule{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+}
+
+/* Shared graph paper. Inline viewers reveal the same sheet as their surroundings. */
+main.chemHome,.workspace.studio{
+  --paper-grid:linear-gradient(#e4ebf6 1px,transparent 1px),linear-gradient(90deg,#e4ebf6 1px,transparent 1px);
+  --sheet-shadow:0 3px 12px #2439610c;
+  background-color:white;background-image:var(--paper-grid);background-size:24px 24px;
+  color:#152039;
+}
+.workspace.studio .workspaceTitle{background:#ffffff80}
+.workspace.studio :is(.modelBoard,.mechanismCanvas,.comparisonBoard,.opticalBoard):not(:fullscreen){
+  background:transparent;
+}
+.workspace.studio:has(.modelBoard[data-grid=false]:not([hidden] *)){background-image:none}
+.workspace.studio :is(.builder,.predictorGrid,.moleculeSearch,.isomerWorkspace,.opticsLab),
+.workspace.studio :is(.builder,.isomerWorkspace)>.resultHeader,
+.workspace.studio .builder .resultHeader>span,.workspace.studio .isomerWorkspace>.resultHeader+div:not(.stereoResult,.isomerComparison),
+.workspace.studio .predictorGrid :is(.analysis,.pathwayPicker,.schemeNote),
+.workspace.studio .mechanismView>small,.workspace.studio .plannerLoading,
+.workspace.studio .drawingArea>:is(p,small),.workspace.studio .moleculeSearch .modelBoard+p,
+.workspace.studio .stereoResult>figure :is(figcaption,label,p:not([role=status])),.workspace.studio .opticsLegend{color:#152039}
+.workspace.studio :is(#planner-panel,#forward-panel){
+  --rim:#d0daea;
+  --mint:#223cb6;
+}
+.workspace.studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls){
+  color:#152039;
+  --ink:#152039;--mute:#415473;--accent:#2036bc;--highlight:#08766d;--mint:#223cb6;
+  --wash:#edf2ff;--rule:#cfdaeb;--on-accent:white;--rim:#cfdaeb;
+}
+.workspace.studio :is(.reactionAnalysis,.stereoResult>div,.opticsControls) :is(button:not(.primary,[aria-pressed=true]),.percentButton),
+.workspace.studio :is(.categoryChoices,.isomerPages,.tautomerExample) button:not([aria-pressed=true],:hover){
+  color:#233756;background:#f1f5ff;border-color:#ccd8ee;
+}
+.workspace.studio .reactionAnalysis .percentButton[aria-pressed=true],
+.workspace.studio .opticsControls button[aria-pressed=true]{background:#e4ecff;color:#1425bd}
+.workspace.studio .mechanismNotes :is(.checks label,small){color:#324966}
+.workspace.studio .reactionAnalysis .percentButton :is(span,small){color:#30476a}
+.workspace.studio .mechanismNotes{border-color:#cfdaeb}
+.workspace.studio :is(.builderControls,.predictorConditions,.isomerWorkspace>form,.isomerReference,.isomerExample,.reactionAnalysis,.stereoResult>div,.opticsControls),
+.workspace.studio .routePlanner>form:not([hidden]),.workspace.studio .studioSequence .stageNotes{
+  background:#ffffffc9;border:1px solid #cfdaeb;box-shadow:var(--sheet-shadow);
+}
+.workspace.studio .studioSequence .routeLine{background:transparent;padding:4px 6px}
+.workspace.studio .studioSequence .reactionStage::before{background:none}
+.workspace.studio .studioSequence.enlarged{background-color:white;background-image:var(--paper-grid);background-size:24px 24px}
+.workspace.studio:has(> .synthesisWorkspace:not([hidden]) [role=tabpanel]:not([hidden]) .reactionStage[data-grid=false]),
+.workspace.studio .studioSequence.enlarged:has(.reactionStage[data-grid=false]){background-image:none}
+.workspace.studio .routePlanner :is(.resultHeader,.resultHeader h2,.routeAnimTools,.stageNotes,.stageNotes h3){color:#142341}
+.workspace.studio .routePlanner>p,.workspace.studio .studioSequence .stageNotes :is(p,li,small){color:#324966}
+.workspace.studio .studioSequence .stageNotes{scrollbar-color:#a8b9cf transparent}
+.workspace.studio .studioSequence .stageNotes .chemicalReference{color:#193eac}
+.workspace.studio .studioSequence .stageNotes .activeProduct span{color:#416080}
+.workspace.studio .studioSequence .stageNotes .activeProduct strong{color:#08766d}
+.workspace.studio .studioSequence :is(.routeAnimTools,.stageNotes) button:not([aria-pressed=true],.chemicalReference,.applyAlternative){
+  background:#fff;color:#233756;border-color:#c8d5eb;
+}
+.workspace.studio .studioSequence :is(.routeAnimTools,.stageNotes) button:not(.applyAlternative):is(:hover:enabled,[aria-pressed=true]){
+  background:#e5ecff;color:#162ca8;border-color:#a8bbf7;
+}
+
+.workspace.studio .predictorGrid:has(>.predictorConditions:not([hidden])){display:block}
+.workspace.studio .predictorConditions:not([hidden]){
+  max-width:1080px;margin:clamp(4px,3vh,32px) auto;padding:clamp(16px,2.4vw,32px);
+}
+.studio .predictorConditions .predictScheme{display:flex;flex-direction:column;gap:24px}
+.predictScheme .schemeHeading,.predictScheme .schemeHeading label{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.workspace.studio .predictScheme h2{font-size:23px;margin:0}
+.predictScheme :is(label,.moleculeField),.predictScheme .schemeHeading select{margin:0}
+.predictScheme .schemeHeading select{width:auto}
+.schemeInputs,.schemeSettings{display:grid;align-items:center;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(170px,.65fr);gap:clamp(20px,3vw,48px)}
+.schemeSubstrate img{display:block;width:140px;height:90px;margin:8px auto 0;mix-blend-mode:multiply}
+.schemeConditions{display:grid;gap:19px;grid-template-rows:auto 2px auto}
+.schemeConditions::before{content:"";grid-row:2;background:var(--p-accent)}
+.schemeConditions::after{content:"";grid-area:2/1;justify-self:end;align-self:center;width:12px;height:12px;border:solid var(--p-accent);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.schemeConditions::before{grid-column:1}
+.workspace.studio .predictScheme .schemeConditions input{width:100%;height:44px;margin:6px 0 0}
+.schemeUnknown{text-align:center;font-weight:600;color:#455573}
+.schemeUnknown span{display:block;color:var(--p-accent);font:500 68px/1.15 var(--font-display)}
+.schemeSettings{grid-template-columns:1fr 1fr minmax(180px,.72fr);padding:22px 0 8px;border-top:1px solid #d1daeb}
+.conditionSlider label{display:grid;grid-template-columns:1fr auto;align-items:center}
+.conditionSlider strong{font-size:14px;color:var(--p-accent);text-transform:capitalize}
+.conditionSlider input[type=range]{grid-column:1/-1;width:100%;height:24px;margin:5px 0;padding:0;accent-color:var(--p-accent);cursor:pointer}
+.conditionSlider>div{display:flex;justify-content:space-between;color:#516381;font-size:13px;text-transform:capitalize}
+.predictScheme [role=alert]{margin:0;color:#9d291c}
+@media(max-width:800px){
+  .schemeInputs,.schemeSettings{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .schemeSubstrate,.schemeSettings .primary{grid-column:1/-1}
+  .schemeSubstrate img{display:none}
+  .predictScheme .schemeHeading{flex-wrap:wrap}
+  .schemeInputs{grid-template-columns:minmax(0,1fr) 82px}
+}
+@media(max-width:540px){
+  .schemeSettings{grid-template-columns:1fr}
+  .predictScheme .schemeHeading label{width:100%}
+  .studio .predictorConditions .predictScheme{gap:16px}
 }
