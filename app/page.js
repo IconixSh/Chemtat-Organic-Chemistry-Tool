@@ -26,11 +26,11 @@ const RoutePlanner = dynamic(() => import("./route-planner"), {ssr:false,loading
 const StereoDemo = dynamic(() => import("./stereo-demo"), {ssr:false});
 const BondInspector = dynamic(() => import("./bond-inspector"), {ssr:false});
 
-const initial = {substrate:"CCBr",generatedSubstrate:true, nucleophile:"Hydroxide", solvent:"DMSO", strength:"strong", temperature:"Normal"};
+const initial = {substrate:"CCBr",generatedSubstrate:true, nucleophile:"Hydroxide", solvent:"DMSO", temperature:"Normal"};
 const options = {
   nucleophile:Object.keys(inputs.donors),
   solvent:Object.keys(inputs.solvents),
-  strength:["weak","auto","strong"], temperature:["Low","Normal","High"]
+  temperature:["Low","Normal","High"]
 };
 
 function lookupInput(entries,raw){
@@ -52,27 +52,108 @@ function useSchemeDrawings(form,active){
   const ids={substrate:substrate && "substrate:"+substrate,
     nucleophile:donor?"donor:"+donor:nuc && "nucleophile:"+nuc,
     solvent:medium?"medium:"+medium:sol && "solvent:"+sol};
+  const pair=sol && ids.nucleophile && JSON.stringify([ids.nucleophile,sol,!!form.nucleophileSmiles]);
   const catalog=active && !images["solvent:water"];
   useEffect(()=>{
     if(!active)return;
     const fields=Object.fromEntries(Object.entries({substrate,donor,medium})
       .filter(([role,value])=>value && !(role+":"+value in images)));
-    if(!catalog && !Object.keys(fields).length)return;
+    const assess=!!pair && !(pair in images);
+    if(!catalog && !assess && !Object.keys(fields).length)return;
     const controller=new AbortController();
     const timer=setTimeout(async()=>{
       try{
         const response=await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({mode:"scheme-preview",catalog,fields}),signal:controller.signal});
+          body:JSON.stringify({mode:"scheme-preview",catalog,fields,assess,
+            solvent:sol,nucleophile:form.nucleophile.trim(),nucleophileSmiles:form.nucleophileSmiles}),signal:controller.signal});
         if(!response.ok)throw Error();
-        const drawings=await response.json();
+        const {assessment,...drawings}=await response.json();
+        if(assess)drawings[pair]=assessment;
         if(!controller.signal.aborted)setImages(prev=>({...prev,...drawings}));
       }catch{
-        if(!controller.signal.aborted)setImages(prev=>({...prev,...Object.fromEntries(Object.values(ids).filter(id=>id && !prev[id]).map(id=>[id,null]))}));
+        if(!controller.signal.aborted)setImages(prev=>({...prev,...(assess?{[pair]:null}:{}),...Object.fromEntries(Object.values(ids).filter(id=>id && !prev[id]).map(id=>[id,null]))}));
       }
     },catalog?0:260);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[active,substrate,donor,medium,catalog]);
-  return {images,ids,unsupported:{nucleophile:false,solvent:!!medium}};
+  },[active,substrate,donor,medium,catalog,pair]);
+  return {images,ids,assessment:pair?images[pair]:null,unsupported:{nucleophile:false,solvent:!!medium}};
+}
+
+function ConditionPicker({field,label,value,onChange,children}){
+  const [open,setOpen]=useState(false);
+  const [filter,setFilter]=useState("");
+  const [cursor,setCursor]=useState(-1);
+  const list=useRef(null);
+  const id="predict-"+field;
+  const entries=field==="solvent"?inputs.solvents:inputs.donors;
+  const matches=options[field].filter(name=>[name,...entries[name].aliases,entries[name].smiles]
+    .some(term=>term.toLowerCase().includes(filter.trim().toLowerCase())));
+  const selected=lookupInput(entries,value);
+  function show(){
+    setOpen(true);
+    setFilter("");
+    setCursor(-1);
+  }
+  function choose(name){
+    onChange(name);
+    setOpen(false);
+  }
+  useEffect(()=>{
+    if(open)list.current?.scrollIntoView({block:"nearest"});
+  },[open]);
+  useEffect(()=>{
+    if(cursor>=0)list.current?.children[cursor]?.scrollIntoView({block:"nearest"});
+    else if(list.current)list.current.scrollTop=0;
+  },[cursor,filter]);
+  function navigate(event){
+    if(event.key==="Escape" && open){
+      event.preventDefault();
+      setOpen(false);
+    }else if(event.key==="ArrowDown" || event.key==="ArrowUp"){
+      event.preventDefault();
+      if(!open)show();
+      const count=open?matches.length:options[field].length;
+      if(count)setCursor(event.key==="ArrowDown"?(open?cursor+1:0)%count:(!open||cursor<=0?count-1:cursor-1));
+    }else if(event.key==="Enter" && open && matches[cursor]){
+      event.preventDefault();
+      choose(matches[cursor]);
+    }
+  }
+  return <div className="conditionPicker">
+    <label className="conditionHeading" htmlFor={id}>{label}{children}</label>
+    <div className="conditionEntry">
+      <input id={id} role="combobox" aria-label={label} aria-expanded={open}
+        aria-autocomplete="list" aria-controls={open?id+"-list":undefined}
+        aria-activedescendant={open && cursor>=0?id+"-"+cursor:undefined}
+        required maxLength={160} autoComplete="off" spellCheck={false} value={value}
+        placeholder={field==="solvent"?"Solvent name or abbreviation":"Name, ion or SMILES"}
+        onFocus={e=>{e.target.select();show();}} onClick={()=>{if(!open)show();}}
+        onBlur={()=>setOpen(false)} onKeyDown={navigate}
+        onChange={e=>{setFilter(e.target.value);setCursor(-1);setOpen(true);onChange(e.target.value);}}/>
+      <button type="button" tabIndex={-1} aria-label={"Toggle "+label+" suggestions"} aria-expanded={open}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>{
+          if(open)setOpen(false);
+          else {document.getElementById(id).focus();show();}
+        }}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg>
+      </button>
+    </div>
+    {open && <div className="conditionMenu" id={id+"-list"} role="listbox" aria-label={label} ref={list}
+      onMouseDown={e=>e.preventDefault()}>
+      {matches.map((name,i)=><div role="option" key={name} id={id+"-"+i} aria-selected={name===selected}
+        data-active={i===cursor} onClick={()=>choose(name)}>
+        <span>{name}</span>{field==="solvent" && <small>εᵣ {entries[name].eps}</small>}
+      </div>)}
+      {!matches.length && <small>{field==="solvent"?"No matching solvent":"No suggestions · custom donors are checked automatically"}</small>}
+    </div>}
+  </div>;
+}
+
+function NucleophileStrength({assessment}){
+  return <div className="nucleophileStrength" role="status">
+    <b>Nucleophile strength</b> {assessment && <strong>{assessment.level}</strong>}
+    <p>{assessment?.reason ?? (assessment===undefined?"Checking the donor and solvent…":"Choose a supported nucleophile and solvent to estimate strength.")}</p>
+  </div>;
 }
 
 function ConditionSlider({label,values,value,onChange}){
@@ -145,6 +226,7 @@ function ReactionAnalysis({result,active,onSelect,pinned,pin,children}){
           onClick={()=>{showDetail(null);pin(false);}}>×</button>}
         <div role="status"><strong>Why {detail}?</strong><p>{result.explanations[detail]}</p></div>
       </aside>}
+    <NucleophileStrength assessment={result.assessment}/>
     <p>{result.context}</p>
     {result.rates && <details>
       <summary>Substitution rate trends</summary>
@@ -360,9 +442,9 @@ export default function Page(){
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
   const solventRef=inputs.solvents[lookupInput(inputs.solvents,form.solvent)];
-  const {images,ids,unsupported}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
+  const {images,ids,unsupported,assessment}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
-  const conditionLabels={nucleophile:donorLabel,strength:donorLabel+" strength",solvent:"Solvent",temperature:"Temperature"};
+  const conditionLabels={nucleophile:donorLabel,solvent:"Solvent",temperature:"Temperature"};
   const labTitles={"molecule-builder":"Structure editor","substitution-elimination":"Reaction predictor","molecule-search":"Chemical library"};
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className="workspace studio" data-lab={isomerTopic} data-compact={compact}><header className="masthead"><strong><a className="workspaceHome" href="#home" aria-label="Chemtat home" title="Chemtat home"><Glyph name="ring"/></a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-label={w.name} title={w.name} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}><Glyph name={w.icon}/><span>{w.short}</span></button>)}</nav>
@@ -401,17 +483,16 @@ export default function Page(){
   <SchemeStructure src={images[ids.substrate]} pending={!!ids.substrate} label="Substrate"/>
   </div>
   <div className="schemeConditions">
-  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><label><span className="conditionHeading">{conditionLabels[key]}
-    {key==="solvent" && solventRef && <small title="Dielectric constant of the pure solvent at the reference temperature. The temperature slider does not change this value.">εᵣ = {solventRef.eps} at {solventRef.temperature} °C</small>}</span>
-    <input aria-label={conditionLabels[key]} type="search" required maxLength={160} autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={key==="solvent"?"Solvent name or abbreviation":"Name, ion or SMILES"}
-      onFocus={e=>e.target.select()} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}/>
-    <datalist id={"predict-"+key}>{options[key].map(v=><option key={v} value={v}/>)}</datalist>
-  </label><SchemeStructure src={images[ids[key]]} pending={!!ids[key]} label={conditionLabels[key]} unsupported={unsupported[key]}/></div>)}
+  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><ConditionPicker field={key} label={conditionLabels[key]} value={form[key]}
+    onChange={value=>setForm(prev=>({...prev,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:value}))}>
+    {key==="solvent" && solventRef && <small title="Dielectric constant of the pure solvent at the reference temperature. The temperature slider does not change this value.">εᵣ = {solventRef.eps} at {solventRef.temperature} °C</small>}
+  </ConditionPicker><SchemeStructure src={images[ids[key]]} pending={!!ids[key]} label={conditionLabels[key]} unsupported={unsupported[key]}/></div>)}
   </div>
   <div className="schemeUnknown"><span aria-hidden="true">?</span>Product</div>
   </div>
   <div className="schemeSettings">
-  {["strength","temperature"].map(key=><ConditionSlider key={key} label={conditionLabels[key]} values={options[key]} value={form[key]} onChange={value=>setForm({...form,[key]:value})}/>)}
+  <NucleophileStrength assessment={assessment}/>
+  <ConditionSlider label="Temperature" values={options.temperature} value={form.temperature} onChange={temperature=>setForm({...form,temperature})}/>
   <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></div>
   {error && <p role="alert">{error}</p>}</form>
   {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>

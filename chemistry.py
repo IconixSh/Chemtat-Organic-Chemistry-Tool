@@ -300,7 +300,7 @@ def alkene_preferences(mol,products):
             for s,d in degrees.items()}
 
 # ------------------ Prediction ------------------
-def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal"):
+def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal", *, anionic=True):
     mol = Chem.MolFromSmiles(smiles)
     if mol is None: return None, None, "", False
     lg_atom = best_leaving_group(mol)
@@ -326,12 +326,12 @@ def score_substitution(smiles, solvent_name, nuc_strength, temp="Normal"):
         factors.append((f"The low dielectric constant of {solvent_name} disfavors ionization.",0,1))
     if stype == "polar_protic":
         factors.append(("A polar protic solvent stabilizes separated ions.",1,0))
-    elif stype == "polar_aprotic":
+    elif stype == "polar_aprotic" and anionic and nuc_strength != "uncertain":
         factors.append(("In a polar aprotic solvent anionic nucleophiles can attack more readily.",0,1))
     if nuc_strength=="strong":
-        factors.append(("The selected strong nucleophile favors direct attack.",0,2))
+        factors.append(("A strong nucleophile favors direct attack.",0,2))
     elif nuc_strength=="weak":
-        factors.append(("The weak nucleophile setting gives the ionization pathway more weight.",1,0))
+        factors.append(("A weak nucleophile gives the ionization pathway more weight.",1,0))
     sn1=sum(f[1] for f in factors) if rates["sn1"] else 0
     sn2=sum(f[2] for f in factors) if rates["sn2"] else 0
     total=sn1+sn2 or 1

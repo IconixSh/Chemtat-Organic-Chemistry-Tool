@@ -1,7 +1,7 @@
 import unittest
 
 from chemistry import Chem, INPUTS, input_name, library_donor
-from web_predict import calculate, resolve_donor
+from web_predict import calculate, resolve_donor, scheme_drawings
 
 
 def predict(donor, solvent="DMF", reaction="SN2", **changes):
@@ -11,6 +11,29 @@ def predict(donor, solvent="DMF", reaction="SN2", **changes):
 
 
 class PredictorInputs(unittest.TestCase):
+    def test_automatic_strength(self):
+        for donor, solvent, level in [
+            ("Cl-", "Water", "moderate"), ("Cl-", "DMSO", "strong"),
+            ("iodide", "Water", "strong"), ("ethanol", "DMF", "weak"),
+            ("hydroxide", "Hexane", "uncertain"), ("CC(C)(C)[O-]", "DMSO", "weak"),
+            ("ethylamine", "Acetonitrile", "strong"), ("acetate", "Water", "moderate")
+        ]:
+            with self.subTest(donor=donor, solvent=solvent):
+                data = dict(nucleophile=donor, solvent=solvent, assess=True)
+                preview = scheme_drawings(data)["assessment"]
+                self.assertEqual(preview["level"], level)
+                self.assertTrue(preview["reason"])
+                self.assertEqual(preview, predict(donor, solvent)["assessment"])
+        self.assertIsNone(scheme_drawings(dict(assess=True, nucleophile="CC", solvent="Water"))["assessment"])
+
+    def test_strength_is_derived_even_with_legacy_slider(self):
+        data = dict(substrate="CC(Br)C", nucleophile="Water", solvent="DMSO", temperature="Normal")
+        weak = calculate(data)
+        self.assertEqual(weak["scores"], calculate(dict(data, strength="strong"))["scores"])
+        strong = calculate(dict(data, nucleophileSmiles="[Na+].CC[O-]"))
+        self.assertEqual(strong["assessment"]["level"], "strong")
+        self.assertGreater(strong["scores"]["SN2"], weak["scores"]["SN2"])
+
     def test_catalog_and_aliases(self):
         for group in ("solvents", "donors"):
             for name, item in INPUTS[group].items():

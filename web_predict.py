@@ -60,6 +60,55 @@ def resolve_donor(text, structure=None):
     return library_donor(Chem.MolToSmiles(mol))
 
 
+def nucleophilicity(donor, idx, solvent):
+    """Qualitative SN2 attack on an accessible carbon, independent of basicity."""
+    site = donor.GetAtomWithIdx(idx)
+    element = site.GetSymbol()
+    ref = SOLVENTS[solvent]
+    protic = ref["type"] == "polar_protic"
+    neighbours = list(site.GetNeighbors())
+    crowded = any(a.GetHybridization() == Chem.HybridizationType.SP3 and a.GetDegree() >= 4
+                  for a in neighbours)
+
+    def estimate(level, reason):
+        return {"level": level, "reason": reason}
+
+    if site.GetFormalCharge() == 0:
+        if element == "O":
+            return estimate("weak", "Neutral oxygen holds its lone pairs tightly. " +
+                            (f"{solvent} can also hydrogen-bond to these pairs, making attack harder." if protic else
+                             f"{solvent} cannot give it the extra electron density of a negatively charged oxygen."))
+        if element == "S":
+            return estimate("moderate", f"Sulfur has a large electron cloud that can readily change shape, but this neutral thiol lacks the extra charge of a thiolate in {solvent}.")
+        if any(a.GetIsAromatic() for a in neighbours):
+            return estimate("weak", f"Even in {solvent}, the nitrogen lone pair is shared with the aromatic ring, leaving it less available to attack carbon.")
+        if crowded or len(neighbours) == 3:
+            return estimate("moderate", f"Nitrogen can donate its lone pair, but nearby groups can obstruct its approach to carbon in {solvent}.")
+        return estimate("moderate" if not neighbours else "strong",
+                        "Nitrogen has an available lone pair. " +
+                        ("Alkyl groups push electron density towards it. " if neighbours else "Ammonia has no alkyl groups to increase that electron density. ") +
+                        (f"{solvent} can hydrogen-bond to the lone pair." if protic else f"{solvent} does not shield it with strong hydrogen bonds."))
+
+    if ref["eps"] < 10:
+        return estimate("uncertain", f"In {solvent}, the negative ion may stay attached to its counterion or fail to dissolve. The amount free to attack is unknown.")
+    if element == "O" and crowded:
+        return estimate("weak", "Bulky groups around oxygen block its approach to carbon. It can still be a strong base because a proton is easier to reach.")
+    if element == "Cl" and protic:
+        return estimate("moderate", f"{solvent} forms hydrogen bonds around chloride. This shielding makes it harder for chloride to attack carbon than in a polar aprotic solvent.")
+    if element in ("I", "Br", "S"):
+        return estimate("strong", "The large, easily distorted electron cloud helps this ion form a bond with carbon. " +
+                        (f"{solvent} shields it less effectively than a smaller ion." if protic else f"{solvent} leaves the ion relatively exposed."))
+    if element == "O" and neighbours and neighbours[0].GetHybridization() == Chem.HybridizationType.SP2:
+        return estimate("moderate", "The negative charge is spread over several atoms, so less is concentrated on oxygen. " +
+                        (f"{solvent} also shields it through hydrogen bonding." if protic else f"{solvent} leaves the oxygen relatively exposed."))
+    if element == "O" and neighbours and neighbours[0].GetDegree() == 3:
+        return estimate("moderate", "Oxygen carries a negative charge, but branching next to it partly blocks attack. " +
+                        (f"{solvent} further shields the ion." if protic else f"{solvent} leaves the ion relatively exposed."))
+    return estimate("strong", "The negative charge makes a lone pair readily available to attack carbon. " +
+                    (f"{solvent} can slow attack by surrounding the ion with hydrogen bonds." if protic else
+                     f"{solvent} is polar aprotic, so it does not trap the ion in a shell of hydrogen bonds."))
+
+
 def common_substrates():
     """Preload short-chain haloalkanes without invoking OPSIN for each keystroke."""
     for size, alkane in enumerate(("methane", "ethane", "propane", "butane", "pentane"), 1):
@@ -72,6 +121,16 @@ def common_substrates():
 def scheme_drawings(data):
     """Draw locally while typing. Never send partial names to an external service."""
     images = {}
+    resolved = None
+    if data.get("assess"):
+        images["assessment"] = None
+        solvent = input_name("solvents", data["solvent"])
+        if solvent:
+            try:
+                resolved = resolve_donor(data["nucleophile"], data.get("nucleophileSmiles"))
+                images["assessment"] = nucleophilicity(*resolved, solvent)
+            except ValueError:
+                pass  # Incomplete or unsupported input while typing.
     if data.get("catalog"):
         for role, choices in (("solvent", SOLVENT_STRUCTURES), ("nucleophile", FALLBACK_NUCS),
                               ("substrate", dict(common_substrates()))):
@@ -82,6 +141,9 @@ def scheme_drawings(data):
             continue
         try:
             if role == "donor":
+                if data.get("assess") and text == (data.get("nucleophileSmiles") or data["nucleophile"]):
+                    images[role + ":" + text] = drawing(resolved[0]) if resolved else None
+                    continue
                 mol, _ = resolve_donor(text)
             elif role == "medium" and (name := input_name("solvents", text)):
                 mol = Chem.MolFromSmiles(SOLVENTS[name]["smiles"])
@@ -142,7 +204,9 @@ def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
         elif strength == "weak":
             reasons.append("A weak nucleophile makes direct attack slower.")
         if Chem.GetFormalCharge(Chem.MolFromSmiles(nuc_smiles)) < 0:
-            if sol["type"] == "polar_aprotic":
+            if strength == "uncertain":
+                reasons.append("This assumes the salt dissolves and releases the negative ion.")
+            elif sol["type"] == "polar_aprotic":
                 reasons.append(f"{solvent} leaves the negative ion relatively free to attack.")
             elif sol["type"] == "polar_protic":
                 reasons.append(f"{solvent} can form hydrogen bonds around the negative ion, slowing its attack.")
@@ -162,8 +226,9 @@ def calculate(data):
     strong_base = (site.GetSymbol() == "O" and site.GetFormalCharge() == -1
                    and all(n.GetHybridization() == Chem.HybridizationType.SP3 for n in site.GetNeighbors()))
     can_deprotonate = site.GetSymbol() in ("O", "N", "S")
-    nuc_strength, temp = data["strength"], data["temperature"]
-    pred, mol, _, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp)
+    assessment = nucleophilicity(donor, idx, solvent)
+    nuc_strength, temp = assessment["level"], data["temperature"]
+    pred, mol, _, allylic = score_substitution(sub_smiles, solvent, nuc_strength, temp, anionic=site.GetFormalCharge() < 0)
     if pred is None:
         raise ValueError("Choose an alkyl halide or activated alcohol with a leaving group on an sp3 carbon, and a supported solvent. Aryl and vinylic halides require different chemistry.")
     reaction = data.get("reaction", "Compare pathways")
@@ -226,13 +291,11 @@ def calculate(data):
         "nonpolar": "provides little stabilization for separated ions",
     }[solvent_type]
     ref = SOLVENTS[solvent]
+    if solvent_type == "polar_aprotic" and (site.GetFormalCharge() == 0 or nuc_strength == "uncertain"):
+        solvent_reason = "is a polar aprotic solvent"
     context = f"{solvent} (εᵣ = {ref['eps']} at {ref['temperature']} °C) {solvent_reason}. "
-    if site.GetFormalCharge() < 0 and ref["eps"] < 10:
+    if nuc_strength == "uncertain":
         uncertainties.append("Ionic reagents may be poorly soluble or form tight ion pairs in this solvent. The model assumes the donor is available.")
-    if nuc_strength == "strong":
-        context += "The strong nucleophile setting favors SN2. "
-    elif nuc_strength == "weak":
-        context += "The weak nucleophile setting favors SN1 in this model. "
 
     rows = []
     ring_strokes = aromatic_strokes(mol)
@@ -329,7 +392,7 @@ def calculate(data):
     if any(r["family"] in ("E1","E2") for r in rows):
         ranks=alkene_preferences(mol,alkenes)
         for r in rows:
-            if r["family"]=="E1" and not unsupported_cation or r["family"]=="E2" and nuc_smiles in ("[OH-]","CC[O-]","[O-]CC") and nuc_strength=="strong":
+            if r["family"]=="E1" and not unsupported_cation or r["family"]=="E2" and nuc_smiles in ("[OH-]","CC[O-]","[O-]CC"):
                 if r["smiles"] in ranks:
                     r.update(ranks[r["smiles"]])
                     r["percent"]=None
@@ -345,7 +408,7 @@ def calculate(data):
             r["productRank"]="Predicted major" if favored else "Predicted minor"
             r["rankReason"]=("Capture at the more stabilized modeled carbocation favors this connectivity."
                              if favored else "This capture competes with rearrangement to a more stabilized carbocation. The balance depends on trapping and migration rates.")
-    return dict(solventReference=dict(name=solvent, source=INPUTS["source"], **ref),
+    return dict(assessment=assessment, solventReference=dict(name=solvent, source=INPUTS["source"], **ref),
                 reactant=drawing(mol), scores=scores, explanations=explanations,rates=rates,
                 uncertainties=uncertainties, context=context, rows=rows)
 
