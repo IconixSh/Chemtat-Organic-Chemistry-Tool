@@ -12,23 +12,26 @@ const plaques=[
   [5,1.55,"Screen"]
 ];
 
-export function benchSigns(host,top){
+export function benchSigns(host,top,onPart){
   // The same perspective camera projects the lettering for WebGL and SVG.
   const layer=new CSS3DRenderer();
   const sheet=new Scene();
   const root=layer.domElement;
   root.className="benchSigns";
-  root.setAttribute("aria-hidden","true");
+  const buttons=[];
   host.appendChild(root);
   for(const [x,width,title,detail] of plaques){
     const plate=document.createElement("div");
     plate.className="benchSign";
     plate.style.width=width*100+"px";
-    plate.textContent=title;
-    if(detail){
-      const line=document.createElement("span");
-      line.textContent=detail;
-      plate.appendChild(line);
+    for(const name of [title,detail].filter(Boolean)){
+      const button=document.createElement("button");
+      button.type="button";
+      button.textContent=name;
+      button.setAttribute("aria-controls","bench-definition");
+      button.onclick=()=>onPart(name);
+      buttons.push(button);
+      plate.appendChild(button);
     }
     const sign=new CSS3DObject(plate);
     plate.style.pointerEvents="none";
@@ -38,6 +41,9 @@ export function benchSigns(host,top){
     sheet.add(sign);
   }
   return {
+    select(name){
+      for(const button of buttons)button.setAttribute("aria-pressed",String(button.textContent===name));
+    },
     resize:(width,height)=>layer.setSize(width,height),
     render(camera,close){
       root.hidden=close || camera.position.y<=top;

@@ -1,5 +1,6 @@
 "use client";
 import {MoleculeInput,MoleculeName} from "./molecule-name";
+import {LiveDrawing} from "./structure-drawing";
 import {useEffect,useState} from "react";
 
 import PairView from "./isomer-pair";
@@ -55,8 +56,11 @@ export default function StereoCompare({values,change,build}){
     {!result?.reason && <form onSubmit={check}><fieldset disabled={busy}>
     <legend>Compare stereoisomers in 3D</legend>
     <div className="pairedInputs">
-    {["a","b"].map(k=><MoleculeInput key={k} label={"Molecule "+k.toUpperCase()+(k==="b"?" (optional)":"")} onBuild={build} onPlace={smiles=>{setResult(null);change(k,smiles,true);}} generated={values.generated?.[k]} required={k==="a"} maxLength={160}
-      placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/>)}
+    {["a","b"].map(k=><div className="stereoInput" key={k}>
+      <MoleculeInput label={"Molecule "+k.toUpperCase()+(k==="b"?" (optional)":"")} onBuild={build} onPlace={smiles=>{setResult(null);change(k,smiles,true);}} generated={values.generated?.[k]} required={k==="a"} maxLength={160}
+        placeholder="IUPAC name or isomeric SMILES" value={values[k]} onChange={e=>{setResult(null);change(k,e.target.value);}}/>
+      <LiveDrawing label={"Molecule "+k.toUpperCase()} value={values[k]} immediate={values.generated?.[k]}/>
+    </div>)}
     </div>
     <button className="primary">{busy?"Comparing…":"Compare or find mirror image"}</button>
     <h3>Examples</h3><ul className="exampleChoices" aria-label="Examples">

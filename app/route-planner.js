@@ -2,6 +2,7 @@
 import {MoleculeInput,MoleculeName,MoleculeNames,rememberNames,resolveName} from "./molecule-name";
 import {Fragment,useEffect,useId,useMemo,useRef,useState} from "react";
 import FullscreenButton from "./fullscreen-button";
+import {LiveDrawing} from "./structure-drawing";
 import ResultHeader from "./result-header";
 import ConditionPicker,{SelectedReagent,conditionSummary} from "./condition-picker";
 import catalog from "./reaction-catalog";
@@ -471,6 +472,13 @@ function StepHandle({index,onMove}){
   </button>;
 }
 
+function SchemeInput(props){
+  return <div className="schemeMaterial">
+    <MoleculeInput {...props}/>
+    <LiveDrawing label={props.label} value={props.value} immediate={props.generated}/>
+  </div>;
+}
+
 function ForwardReaction({MechanismViewer,built,build}){
   const [form,setForm]=useState({reactant:"",partner:"",groups:[{id:0,conditions:[]}]});
   const [result,show]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -521,7 +529,7 @@ function ForwardReaction({MechanismViewer,built,build}){
     <div className="reactionEntry">
     <div className="reactionInputs">
     {[["reactant","Starting material"],["partner","Second molecule (optional)"]].map(([key,label])=>
-      <MoleculeInput key={key} label={label} onBuild={build} onPlace={smiles=>change(key,smiles,true)} required={key==="reactant"} maxLength={160} placeholder="IUPAC name or SMILES"
+      <SchemeInput key={key} label={label} onBuild={build} onPlace={smiles=>change(key,smiles,true)} required={key==="reactant"} maxLength={160} placeholder="IUPAC name or SMILES"
         generated={form.generated?.[key]} value={form[key]} onChange={e=>change(key,e.target.value)}/>)}
     </div>
     <div className="reactionMiddle">
@@ -534,6 +542,7 @@ function ForwardReaction({MechanismViewer,built,build}){
         <button type="button" onClick={()=>editStep(group.id)}>Edit step {index+1}</button>
       </div>:<fieldset className="reagentGroup">
       <legend>Step {index+1}</legend>
+      <button type="button" className="primary stepDone" onClick={()=>editStep(null)}>Done</button>
       <ConditionPicker autoFocus={form.groups.length>1} value={group.conditions} onChange={value=>change("groups",form.groups.map((g,i)=>i===index?{...g,conditions:value}:g))}/>
       <details><summary>Choose from the chemical library</summary><ChemicalLibrary
         actions={entry=><div className="libraryActions">
@@ -545,7 +554,7 @@ function ForwardReaction({MechanismViewer,built,build}){
     </div>
     <div className="reactionDirection" aria-hidden="true"/>
     </div>
-    <div className="unknownProduct" role="img" aria-label="Product to predict">?</div>
+    <div className="unknownProduct schemeUnknown" role="img" aria-label="Product to predict"><span>?</span>Product</div>
     </div>
     <div className="stepActions">
       <p>Reagents in one step act together. Each new step starts with the previous product.</p>
@@ -717,8 +726,9 @@ export default function RoutePlanner({MechanismViewer,built,build}){
     <div className="plannerFields"><div className="conversionForm">
     <h2>Plan a conversion</h2>
     <div className="conversionPair">
-      <MoleculeInput label="Starting material" fieldProps={destination("reactant")} displayName={libraryNames.get(form.reactant)} onBuild={build} onPlace={smiles=>change("reactant",smiles,true)} generated={form.generated?.reactant}
+      <SchemeInput label="Starting material" fieldProps={destination("reactant")} displayName={libraryNames.get(form.reactant)} onBuild={build} onPlace={smiles=>change("reactant",smiles,true)} generated={form.generated?.reactant}
         placeholder="IUPAC name or SMILES" maxLength={160} required value={form.reactant} onChange={e=>change("reactant",e.target.value)}/>
+      <div className="conversionArrow">
       <button type="button" className="swapMolecules" title="Swap starting material and target product" aria-label="Swap starting material and target product"
         onClick={()=>{
           setForm({...form,reactant:form.target,target:form.reactant,generated:{...form.generated,reactant:form.generated?.target,target:form.generated?.reactant}});
@@ -726,19 +736,22 @@ export default function RoutePlanner({MechanismViewer,built,build}){
         }}>
         <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h18l-5-5M21 16H3l5 5"/></svg>
       </button>
-      <MoleculeInput label="Target product" fieldProps={destination("target")} displayName={libraryNames.get(form.target)} onBuild={build} onPlace={smiles=>change("target",smiles,true)} generated={form.generated?.target}
+      <div className="reactionDirection" aria-hidden="true"/>
+      </div>
+      <SchemeInput label="Target product" fieldProps={destination("target")} displayName={libraryNames.get(form.target)} onBuild={build} onPlace={smiles=>change("target",smiles,true)} generated={form.generated?.target}
         placeholder="IUPAC name or SMILES" maxLength={160} required value={form.target} onChange={e=>change("target",e.target.value)}/>
     </div>
     <div className="conversionOptions">
-      <MoleculeInput label="Coupling partner (optional)" fieldProps={destination("partner")} displayName={libraryNames.get(form.partner)} onBuild={build} onPlace={smiles=>change("partner",smiles,true)} generated={form.generated?.partner}
+      <SchemeInput label="Coupling partner (optional)" fieldProps={destination("partner")} displayName={libraryNames.get(form.partner)} onBuild={build} onPlace={smiles=>change("partner",smiles,true)} generated={form.generated?.partner}
         placeholder="IUPAC name or SMILES" maxLength={160} value={form.partner} onChange={e=>change("partner",e.target.value)}/>
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
     <button className="primary">{busy?"Searching…":"Find route"}</button>
     </div>
     <div className="reagentDrop" {...destination("choices")} role="group" tabIndex={0} aria-label="Reagents">
       <strong>{choices.length?"Reagents":"Reagents (All)"}</strong>
-      {choices.map((entry,i)=><SelectedReagent key={entry.name+i} name={entry.name}
-        onRemove={()=>change("choices",choices.filter((_,j)=>j!==i))}/>)}
+      {choices.map((entry,i)=><div key={entry.name+i}><SelectedReagent name={entry.name}
+        onRemove={()=>change("choices",choices.filter((_,j)=>j!==i))}/>
+        <LiveDrawing label={entry.name} value={entry.smiles} immediate/></div>)}
     </div>
     {error && <p role="alert">{error}</p>}
     {result?.steps.length===0 && <><p role="status">{result.message}</p>

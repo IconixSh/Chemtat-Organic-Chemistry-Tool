@@ -43,7 +43,7 @@ function mentholModel(){
   return {molecule,select,geometry:()=>({symbols,bonds,positions,hybridization:symbols.map(s=>s==="H"?null:"SP3")})};
 }
 
-export function createOpticsScene(host,onBond) {
+export function createOpticsScene(host,onBond,onPart) {
   let renderer;
   try {
     renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -79,7 +79,7 @@ export function createOpticsScene(host,onBond) {
     return group;
   }
   const rail=box(0,-1.25,0,11.8,.18,3.8,base);
-  const signs=benchSigns(host,rail.position.y+.09);
+  const signs=benchSigns(host,rail.position.y+.09,onPart);
   for(const x of [-5,-3,-1,1,3,5]) box(x,-.94,0,.13,.61,.15,hardware);
   box(-5.16,0,0,.62,.98,1.06,base);
   box(-4.82,0,0,.06,.52,.55,glow);
@@ -183,6 +183,7 @@ export function createOpticsScene(host,onBond) {
   resize.observe(host);
   return {
     geometry,
+    selectPart:signs.select,
     sample(id){select(id);rotation=sampleAngle(id);drawLight();},
     analyzer(value){angle=value;drawLight();},
     focus(value){

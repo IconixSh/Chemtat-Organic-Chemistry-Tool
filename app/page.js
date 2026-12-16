@@ -1,5 +1,6 @@
 "use client";
 import FullscreenButton from "./fullscreen-button";
+import {SchemeStructure} from "./structure-drawing";
 import {chemicalText,referenceIndex} from "./chemical-references";
 import {MoleculeInput,MoleculeName,MoleculePlacement,rememberNames} from "./molecule-name";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +31,39 @@ const options = {
   solvent:["Water","Methanol","Ethanol","Acetone","DMSO","Acetonitrile","Ether","Hexane"],
   strength:["weak","auto","strong"], temperature:["Low","Normal","High"]
 };
+
+function useSchemeDrawings(form,active){
+  const [images,setImages]=useState({});
+  const raw=form.substrate.trim();
+  const substrate=images["substrate:"+raw.toLowerCase()] && /(?:chloro|bromo|iodo)\w+ane$/i.test(raw)?raw.toLowerCase():raw;
+  const nuc=form.nucleophile.trim().toLowerCase(),sol=form.solvent.trim().toLowerCase();
+  const donor=form.nucleophileSmiles || (options.nucleophile.some(n=>n.toLowerCase()===nuc)?"":form.nucleophile.trim());
+  const medium=options.solvent.some(s=>s.toLowerCase()===sol)?"":form.solvent.trim();
+  const ids={substrate:substrate && "substrate:"+substrate,
+    nucleophile:donor?"donor:"+donor:nuc && "nucleophile:"+nuc,
+    solvent:medium?"medium:"+medium:sol && "solvent:"+sol};
+  const catalog=active && !images["solvent:water"];
+  useEffect(()=>{
+    if(!active)return;
+    const fields=Object.fromEntries(Object.entries({substrate,donor,medium})
+      .filter(([role,value])=>value && !(role+":"+value in images)));
+    if(!catalog && !Object.keys(fields).length)return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const response=await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({mode:"scheme-preview",catalog,fields}),signal:controller.signal});
+        if(!response.ok)throw Error();
+        const drawings=await response.json();
+        if(!controller.signal.aborted)setImages(prev=>({...prev,...drawings}));
+      }catch{
+        if(!controller.signal.aborted)setImages(prev=>({...prev,...Object.fromEntries(Object.values(ids).filter(id=>id && !prev[id]).map(id=>[id,null]))}));
+      }
+    },catalog?0:260);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[active,substrate,donor,medium,catalog]);
+  return {images,ids,unsupported:{nucleophile:!!donor && !form.nucleophileSmiles,solvent:!!medium}};
+}
 
 function ConditionSlider({label,values,value,onChange}){
   return <div className="conditionSlider">
@@ -317,7 +351,7 @@ export default function Page(){
       const data=await response.json();if(!response.ok)throw Error(data.error||"Prediction failed.");setResult(data);
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
-  const bromoethane=["ccbr","bromoethane"].includes(form.substrate.trim().toLowerCase());
+  const {images,ids,unsupported}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
   const conditionLabels={nucleophile:donorLabel,strength:donorLabel+" strength",solvent:"Solvent",temperature:"Temperature"};
   const labTitles={"molecule-builder":"Structure editor","substitution-elimination":"Reaction predictor","molecule-search":"Chemical library"};
@@ -355,14 +389,14 @@ export default function Page(){
   <div className="schemeInputs">
   <div className="schemeSubstrate">
   <MoleculeInput label="Substrate" placeholder="IUPAC name or SMILES" onBuild={()=>openBuilder("substitution-elimination")} onPlace={smiles=>setForm(prev=>({...prev,substrate:smiles,generatedSubstrate:true}))} generated={form.generatedSubstrate} required maxLength={160} value={form.substrate} onChange={e=>setForm({...form,substrate:e.target.value,generatedSubstrate:false})}/>
-  {bromoethane && <img src="/bromoethane.svg" alt="Bromoethane bond-line structure"/>}
+  <SchemeStructure src={images[ids.substrate]} pending={!!ids.substrate} label="Substrate"/>
   </div>
   <div className="schemeConditions">
-  {["nucleophile","solvent"].map(key=><label key={key}>{conditionLabels[key]}
-    <input type="search" required autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={"Choose "+conditionLabels[key].toLowerCase()}
+  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><label>{conditionLabels[key]}
+    <input type="search" required maxLength={160} autoComplete="off" list={"predict-"+key} value={form[key]} placeholder={"Choose "+conditionLabels[key].toLowerCase()}
       onFocus={e=>e.target.select()} onChange={e=>setForm({...form,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:e.target.value})}/>
     <datalist id={"predict-"+key}>{options[key].map(v=><option key={v} value={v}/>)}</datalist>
-  </label>)}
+  </label><SchemeStructure src={images[ids[key]]} pending={!!ids[key]} label={conditionLabels[key]} unsupported={unsupported[key]}/></div>)}
   </div>
   <div className="schemeUnknown"><span aria-hidden="true">?</span>Product</div>
   </div>

@@ -114,12 +114,16 @@ def known_route_names(result):
                 structures.update(p.get("structure") for p in model.get("participants",[]))
     return {s:KNOWN_NAMES[s] for s in structures if s in KNOWN_NAMES}
 
-def resolve(value):
+def planner_structure(value, *, local_only=False):
     if not isinstance(value,str) or not 1<=len(value.strip())<=160:
         raise ValueError("Enter a name or SMILES of up to 160 characters for each molecule.")
     value=value.strip()
     compact_name="".join(value.lower().split())
-    mol=resolve_structure(NAMES.get(value.lower(),NAMES.get(compact_name,value)))
+    return resolve_structure(NAMES.get(value.lower(),NAMES.get(compact_name,value)),local_only=local_only)
+
+
+def resolve(value):
+    mol=planner_structure(value)
     fragments=Chem.GetMolFrags(mol,asMols=True)
     if len(fragments)==2:
         organic=[f for f in fragments if f.HasSubstructMatch(Chem.MolFromSmarts("C(=O)[O-]"))]
@@ -908,7 +912,11 @@ def breadth_first_route(start,goal,data,partner,enabled,extra,depth):
 
 if __name__=="__main__":
     try:
-        result=plan(json.load(sys.stdin))
-        result["knownNames"]=known_route_names(result)
+        request=json.load(sys.stdin)
+        if request.get("mode")=="preview":
+            result={"image":drawing(planner_structure(request["reactant"],local_only=True))}
+        else:
+            result=plan(request)
+            result["knownNames"]=known_route_names(result)
         print(json.dumps(result,separators=(",",":")))
     except (ValueError,KeyError,TypeError) as exc: print(json.dumps({"error":str(exc)}))

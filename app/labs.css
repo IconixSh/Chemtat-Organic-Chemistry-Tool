@@ -140,11 +140,13 @@
 .studio .isomerWorkspace>form h3 {margin:18px 0 12px}
 .studio .isomerWorkspace .pairedInputs{
   position:relative;--connector:clamp(42px,6vw,96px);gap:var(--connector);
-  grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;margin-bottom:14px
+  grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;margin-bottom:14px
 }
 .pairedInputs .moleculeField{margin:12px 0 0}
 .pairedInputs .moleculeFieldControl>input{height:44px}
-.pairedInputs .moleculeField:first-child .moleculeFieldControl::after{
+.pairedInputs .stereoInput{position:relative;min-width:0}
+.pairedInputs .stereoInput .schemeDrawing{height:clamp(110px,18dvh,200px);margin-top:10px}
+.pairedInputs .stereoInput:first-child::after{
   content:"";position:absolute;left:calc(100% + var(--connector)/2);height:100%;
   top:0;border-left:2px dotted #788aaf;pointer-events:none
 }
@@ -163,9 +165,7 @@
 .studio .isomerExample:hover{border-color:#0e887e;background:#f0fffa}
 @media(max-width:820px){
   .workspace.studio .isomerWorkspace .pairedInputs{grid-template-columns:minmax(0,1fr);gap:16px}
-  .pairedInputs .moleculeField:first-child .moleculeFieldControl::after{
-    top:calc(100% + 4px);left:max(50%,156px);width:0;height:44px;border:0;border-left:2px dotted #788aaf
-  }
+  .pairedInputs .stereoInput:first-child::after{display:none}
   .studio .isomerWorkspace .exampleChoices button{grid-template-columns:1fr 38%;gap:6px;padding:10px 4px}
   .exampleMeaning{grid-column:1/-1;grid-row:2}
   .stereoSketches{height:60px}

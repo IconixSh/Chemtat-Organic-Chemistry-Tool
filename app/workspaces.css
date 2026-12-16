@@ -87,7 +87,19 @@
   border-radius:8px;font:700 27px/1.12 var(--font-text,system-ui);
   backface-visibility:hidden;overflow-wrap:normal
 }
-.benchSign span {font-size:22px;font-weight:500;color:#c4ebe0;margin-top:5px}
+.workspace.studio .opticsLab .benchSign button {
+  flex:1;pointer-events:auto;cursor:pointer;width:100%;min-height:0;
+  padding:0;margin:0;border:0;border-radius:5px;box-shadow:none;
+  background:transparent;color:white;font:inherit;letter-spacing:normal
+}
+.workspace.studio .opticsLab .benchSign button+button{font-size:22px;font-weight:500;color:#c4ebe0}
+.workspace.studio .opticsLab .benchSign button:is(:hover,:focus-visible,[aria-pressed=true]){
+  color:#102a34;background:#9df2df;outline-offset:-4px
+}
+#bench-definition{background:#eef3ff;border-left:3px solid var(--p-accent);border-radius:6px;margin-bottom:16px;padding:12px 14px}
+#bench-definition h3{margin:0 30px 6px 0;color:#162d77;font-size:17px}
+#bench-definition p{margin:0}
+#bench-definition button{float:right;background:transparent;border:0;color:#203567;font-size:21px;line-height:1;padding:2px 6px}
 .workspace .opticsStage .analyzerDial { margin-bottom:8px; }
 .opticsControls .opticsActions button { padding:7px 9px; }
 

@@ -6,6 +6,18 @@ import dynamic from "next/dynamic";
 import {Tool,ViewerTools} from "./studio";
 const BondInspector=dynamic(()=>import("./bond-inspector"),{ssr:false});
 
+const definitions={
+  "Light source":"The lamp produces the light used for the measurement. This model uses the sodium D line because the rotation of a sample depends on the wavelength of light.",
+  "Light beam":"The light travelling along the bench. The gold wave shows the direction in which the electric field vibrates after the polarizer.",
+  "Polarizer":"A filter that lets through the component of light vibrating along one direction. This gives the light a known plane of polarization before it enters the sample.",
+  "Sample cell":"A transparent tube that holds the solution. Its length sets how far light travels through the sample. Doubling that distance doubles the rotation for the same solution.",
+  "Sample molecule":"A model of a chiral molecule in the solution. The combined effect of many molecules rotates the plane of polarization. The direction and size of this rotation are measured experimentally.",
+  "Bench rail":"The support that keeps the source, filters, sample cell and screen lined up so the beam passes through each one.",
+  "Analyzer":"A second polarizing filter that you can rotate. Turning it changes how much light reaches the screen and helps you measure how far the sample rotated the polarization.",
+  "Analyzer axis":"The direction of vibration the analyzer transmits, marked in teal. The screen is brightest when this axis lines up with the incoming polarization and darkest when they are perpendicular.",
+  "Screen":"The surface where you see the light that passes through the analyzer. Its brightness shows how much of the beam gets through."
+};
+
 function AnalyzerDial({angle,rotation}){
   return <figure className="analyzerDial">
     <svg viewBox="-52 -52 104 104" role="img" aria-label={`Detector view. Analyzer ${signedAngle(angle)}, incoming polarization ${signedAngle(rotation)}`}>
@@ -26,11 +38,17 @@ export default function StereoDemo() {
   const sample=samples[id], rotation=sampleAngle(id);
   const [close,setClose]=useState(false), [playing,setPlaying]=useState(false);
   const [inspection,inspect]=useState(null);
+  const [part,selectPart]=useState(null);
+  const definition=useRef(null);
   useEffect(()=>{
-    scene.current=createOpticsScene(host.current,inspect);
+    scene.current=createOpticsScene(host.current,inspect,selectPart);
     setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     return ()=>{scene.current.dispose();scene.current=null;};
   },[]);
+  useEffect(()=>{
+    scene.current.selectPart(part);
+    if(part)definition.current.scrollIntoView({block:"nearest"});
+  },[part]);
   useEffect(()=>scene.current.sample(id),[id]);
   useEffect(()=>scene.current.analyzer(angle),[angle]);
   useEffect(()=>scene.current.focus(close),[close]);
@@ -41,7 +59,7 @@ export default function StereoDemo() {
     <div className="opticsStage">
       <h2>{sample.name} in polarized light</h2>
       <div className="opticalBoard"><div className="opticsViewport">
-        <div ref={host} className="opticsScene" role="img" aria-label={close?
+        <div ref={host} className="opticsScene" role={close?"img":"group"} aria-label={close?
           "Rotatable ball-and-stick model of "+sample.name:
           "Optical bench. The light beam travels from the source through the polarizer, sample cell and rotating analyzer to the screen. Labels identify the sample molecule, analyzer transmission axis and bench rail."}/>
         <ViewerTools className="opticsZoom">
@@ -50,10 +68,10 @@ export default function StereoDemo() {
         </ViewerTools>
       </div>
       <div className="opticsActions">
-        <button onClick={()=>setClose(!close)}>{close?"Return to optical bench":"Inspect molecule"}</button>
+        <button onClick={()=>{selectPart(null);setClose(!close);}}>{close?"Return to optical bench":"Inspect molecule"}</button>
         {close && <button onClick={()=>inspect({index:0,geometry:scene.current.geometry()})}>Inspect bond orbitals</button>}
         {!close && <button onClick={()=>setPlaying(!playing)}>{playing?"Pause light":"Play light"}</button>}
-        <small>Drag to orbit · Scroll or pinch to zoom</small>
+        <small>{!close && "Select a label for its definition · "}Drag to orbit · Scroll or pinch to zoom</small>
       </div>
       </div>
       {!close && <AnalyzerDial angle={angle} rotation={rotation}/>}
@@ -63,9 +81,16 @@ export default function StereoDemo() {
       {inspection && <BondInspector geometry={inspection.geometry} initialBond={inspection.index} onClose={()=>inspect(null)}/>}
     </div>
     <div className="opticsControls">
+      <aside id="bench-definition" ref={definition} aria-live="polite" hidden={!part}>
+        {part && <><button type="button" aria-label="Close definition" onClick={()=>selectPart(null)}>×</button>
+          <h3>{part}</h3><p>{definitions[part]}</p></>}
+      </aside>
       <fieldset><legend>Sample in ethanol</legend>
         <div className="opticsActions">{Object.entries(samples).map(([key,s])=><button key={key} aria-pressed={id===key}
-          onClick={()=>setId(key)}>{s.name}</button>)}</div>
+          onClick={()=>{
+            setId(key);
+            setAngle(sampleAngle(key));
+          }}>{s.name}</button>)}</div>
         <p>The hydroxyl and isopropyl groups are <strong>{sample.relative}</strong> in {sample.name}. These two diastereomers differ at the hydroxyl-bearing carbon. Their rotation directions come from experiment.</p>
         <p>At the sodium D line, the reported specific rotation in ethanol is <b>{signedAngle(sample.specific)}</b>. For a {pathDm} dm cell and {concentration.toFixed(2)} g/mL solution, the modeled rotation is <b>{signedAngle(rotation)}</b>.</p>
       </fieldset>

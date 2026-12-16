@@ -20,7 +20,7 @@ def drawing(mol):
     return "data:image/svg+xml;base64," + base64.b64encode(drawer.GetDrawingText().encode()).decode()
 
 
-def resolve_structure(name):
+def resolve_structure(name, *, local_only=False):
     name = name.strip()
     if not 0 < len(name) <= 160:
         raise ValueError("Enter a substrate name or SMILES (up to 160 characters).")
@@ -31,7 +31,7 @@ def resolve_structure(name):
         local = parse_names([name]).get(name)
         if local:
             mol = Chem.MolFromSmiles(local)
-    if mol is None:
+    if mol is None and not local_only:
         try:
             with urlopen("https://opsin.ch.cam.ac.uk/opsin/" + quote(name, safe="") + ".json", timeout=8) as r:
                 mol = Chem.MolFromSmiles(json.load(r)["smiles"])
@@ -40,6 +40,39 @@ def resolve_structure(name):
     if mol is None or mol.GetNumAtoms() > 80:
         raise ValueError("Enter a supported molecule with at most 80 heavy atoms.")
     return mol
+
+
+SOLVENT_STRUCTURES = {
+    "water":"O", "methanol":"CO", "ethanol":"CCO", "acetone":"CC(C)=O",
+    "dmso":"CS(=O)C", "acetonitrile":"CC#N", "ether":"CCOCC", "hexane":"CCCCCC",
+}
+
+
+def common_substrates():
+    """Preload short-chain haloalkanes without invoking OPSIN for each keystroke."""
+    for size, alkane in enumerate(("methane", "ethane", "propane", "butane", "pentane"), 1):
+        for prefix, halogen in (("chloro", "Cl"), ("bromo", "Br"), ("iodo", "I")):
+            for site in range(1, (size+1)//2 + 1):
+                locant = f"{site}-" if size > 2 else ""
+                yield locant + prefix + alkane, "C"*site + f"({halogen})" + "C"*(size-site)
+
+
+def scheme_drawings(data):
+    """Draw locally while typing. Never send partial names to an external service."""
+    images = {}
+    if data.get("catalog"):
+        for role, choices in (("solvent", SOLVENT_STRUCTURES), ("nucleophile", FALLBACK_NUCS),
+                              ("substrate", dict(common_substrates()))):
+            for name, smiles in choices.items():
+                images[role + ":" + name] = drawing(Chem.MolFromSmiles(smiles))
+    for role, text in data.get("fields", {}).items():
+        if role + ":" + text in images:
+            continue
+        try:
+            images[role + ":" + text] = drawing(resolve_structure(text, local_only=True))
+        except ValueError:
+            images[role + ":" + text] = None
+    return images
 
 
 def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles):
@@ -288,6 +321,8 @@ def calculate(data):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(calculate(json.load(sys.stdin)), separators=(",", ":")))
+        request = json.load(sys.stdin)
+        handler = scheme_drawings if request.get("mode") == "scheme-preview" else calculate
+        print(json.dumps(handler(request), separators=(",", ":")))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         print(json.dumps({"error": str(exc)}))

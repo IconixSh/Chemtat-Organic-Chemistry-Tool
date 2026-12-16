@@ -2,6 +2,8 @@
 import {useRef,useState} from "react";
 import catalog from "./reaction-catalog";
 import components from "../reagent_components.json";
+import library from "../library_entries.json";
+import {LiveDrawing} from "./structure-drawing";
 
 const individual=Object.entries(components).map(([formula,[name]])=>({id:"component:"+formula,name,formula}));
 function parts(condition){
@@ -13,6 +15,11 @@ function normalize(text){
   return text.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 }
 const choices=[...individual,...catalog.map(c=>({id:c.id,name:c.reagent,formula:c.reagentFormula??"",parts:parts(c),titles:c.rules?.map(r=>r.title).join(" ")??""}))];
+const structures=new Map(library.filter(([,s])=>s).map(([name,s])=>[normalize(name),s]));
+const formulas=new Map([["(C₂H₅)₂O","CCOCC"],["CH₃CHO","CC=O"],["H₂O","O"],["HCHO","C=O"],["THF","C1CCOC1"]]);
+function reagentStructure(item){
+  return formulas.get(item.formula) || structures.get(normalize(item.name));
+}
 export function conditionSummary(ids){
   return ids.map(id=>choices.find(item=>item.id===id)?.name??id).join(" + ") || "No reagents selected";
 }
@@ -30,6 +37,8 @@ export default function ConditionPicker({value,onChange,autoFocus=false}){
   const term=normalize(query);
   const matches=term?choices.filter(x=>normalize([x.name,x.formula,x.titles,...(x.parts??[]).map(p=>p.name)].join(" ")).includes(term)):[];
   const size=6;
+  const exact=term && matches.find(item=>normalize(item.name)===term || normalize(item.formula)===term);
+  const preview=exact && reagentStructure(exact);
   function select(item){onChange([...value,item.id]);search("");setPage(0);input.current?.focus();}
   return <div className="conditionPicker">
     <div className="conditionSearch" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}
@@ -37,7 +46,9 @@ export default function ConditionPicker({value,onChange,autoFocus=false}){
     <label>Search reagent conditions<input ref={input} autoFocus={autoFocus} type="search" value={query} placeholder="e.g. magnesium, acetaldehyde, NaOH"
       onFocus={()=>setOpen(true)} onClick={()=>setOpen(true)}
       onChange={e=>{search(e.target.value);setPage(0);setOpen(true);}}/></label>
-    {term && open && <div className="conditionMatches" onMouseDown={e=>e.preventDefault()}><ul key={page}>{matches.slice(page*size,(page+1)*size).map(item=><li key={item.id}>
+    {term && open && <div className="conditionMatches" onMouseDown={e=>e.preventDefault()}>
+      {preview && <LiveDrawing value={preview} label={exact.name}/>}
+      <ul key={page}>{matches.slice(page*size,(page+1)*size).map(item=><li key={item.id}>
       <button type="button" onClick={()=>select(item)}>{item.name} <small>{item.parts?"Condition":"Individual"} · {item.formula}</small></button>
     </li>)}</ul>{!matches.length && <p role="status">No matching reagent or condition.</p>}
     {matches.length>size && <div><button type="button" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
@@ -46,6 +57,7 @@ export default function ConditionPicker({value,onChange,autoFocus=false}){
     </div>
     {selected.length>0 && <ol aria-label="Selected reagents">{selected.map((item,i)=><li key={i}>
       <SelectedReagent name={item.name} onRemove={()=>onChange(value.filter((_,index)=>index!==i))}/>
+      <LiveDrawing value={reagentStructure(item)} label={item.name} immediate/>
       {item.parts?.length>1 && <details><summary>Use one component instead</summary><div className="libraryActions">
         {item.parts.map(p=><button type="button" key={p.id} onClick={()=>onChange(value.map((id,index)=>index===i?p.id:id))}>{p.name}</button>)}</div></details>}
     </li>)}</ol>}
