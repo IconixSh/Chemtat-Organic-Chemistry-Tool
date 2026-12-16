@@ -204,3 +204,63 @@ class Trajectory:
         else:
             note = "SN1 | Capture. The nucleophile approaches one face of the planar carbocation. Either face can accept its electron pair."
         return labels, np.vstack((pts,incoming)), bonds, partial, near, note
+
+
+class ProtonTransfer:
+    """Append proton exchange with a second equivalent without changing atom IDs."""
+    def __init__(self, track, last_pause, name, acid):
+        self.track, self.pause = track, last_pause / 100
+        self.name, self.acid = name, acid
+        self.shift = len(track.incoming)
+        d = track.donor
+        self.acceptor = d + self.shift
+        self.links = [(i+self.shift,j+self.shift) for i,j in track.links]
+        adjacent = [j if i == d else i for i,j in track.links if d in (i,j)]
+        # Orient both copies with the existing bonds away from the new bond.
+        _, end, *_ = track.frame(1)
+        approach = unit(end[d]-end[track.target])
+        direction = unit(sum(unit(track.incoming[i-track.offset]) for i in adjacent))
+
+        def orient(axis, coords=track.incoming):
+            bisector = unit(direction+axis)
+            if np.linalg.norm(bisector) < .99:
+                bisector = unit(np.cross(axis, np.eye(3)[np.argmin(abs(axis))]))
+            return 2*np.outer(coords @ bisector,bisector)-coords
+
+        track.incoming = orient(approach)
+        _, end, *_ = track.frame(1)
+        hydrogens = [i for i in adjacent if track.atoms[i]=="H"]
+        def clearance(i):
+            point = end[d]+2.7*unit(end[i]-end[d])
+            return min(np.linalg.norm(point-end[j])-track.radii[j]
+                       for j in range(len(end)) if j not in (d,i))
+        self.h = max(hydrogens,key=clearance)
+        self.axis = unit(end[self.h]-end[d])
+        self.length = np.linalg.norm(end[self.h]-end[d])
+        self.copy = orient(self.axis)
+
+    def frame(self,t):
+        # Keep the attack-angle stops at their original times.
+        attack = t if t <= self.pause else min(1., self.pause+(t-self.pause)*(1-self.pause)/(.72-self.pause))
+        labels, xyz, bonds, partial, near, note = self.track.frame(attack)
+        d, h, a = self.track.donor, self.h, self.acceptor
+        labels.extend(self.track.atoms[self.track.offset:])
+        bonds.extend(self.links)
+        distance = 2*self.length+.7+1.6*(1-fraction(t,.66,.79)+fraction(t,.93,1))
+        base = xyz[d]+distance*self.axis
+        progress = fraction(t,.79,.93)
+        xyz[h] += progress*(base-self.axis*self.length-xyz[h])
+        if progress > 0:
+            bonds = [(i,j) for i,j in bonds if {i,j}!={d,h}]
+            if progress < 1:
+                partial.extend([(d,h,1-progress),(a,h,progress)])
+            else:
+                bonds.append((a,h))
+        if progress >= .5:
+            labels[d] = self.track.atoms[d]
+            labels[a] += "+"
+        if attack >= .95:
+            note = (f"The intermediate is positively charged. A second molecule of {self.name} acts as a base and accepts the highlighted proton."
+                    if progress < 1 else
+                    f"The product is neutral at the attack site. The proton is now on {self.acid}, the conjugate acid of {self.name}.")
+        return labels, np.vstack((xyz,self.copy+base)), bonds, partial, near, note

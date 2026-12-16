@@ -4,7 +4,9 @@ import {setDragMode,molecularKit,fitMolecule,initialView,projectTags,atomTags,pl
 import { useEffect, useRef, useState, useMemo } from "react";
 import LookStick from "./look-stick";
 import {animateTrial} from "./approach-trial";
-import {AttackNote} from "./canvas-note";
+import {AttackNote,CanvasNote} from "./canvas-note";
+import {MoleculeName,resolveName} from "./molecule-name";
+import {hoveredCompound} from "./reaction-bonds.mjs";
 import {aromaticSegments} from "./aromatic-bonds";
 import { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
 import * as THREE from "three";
@@ -27,6 +29,13 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
   const host = useRef(null), state = useRef(null);
   const refresh=useRef(null);
   const [hover,preview]=useState(null);
+  const cursor=useRef(null);
+  const [hitAtom,setHitAtom]=useState(null);
+  const compound=hoveredCompound(row,t,hitAtom?.index);
+  useEffect(()=>{
+    const m=row.molecules;
+    if(m)for(const structure of [m.substrate,m.reagent,m.acid,m.cation,row.smiles].filter(Boolean))resolveName(structure);
+  },[row]);
   const point=row.teachingPoints?.find(p=>p.frame===t);
   const shown=hover??pinned;
   useEffect(()=>preview(null),[point,eye]);
@@ -145,6 +154,7 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
     }
       const siteTags=[[row.cameraAtoms["leaving group"],"Leaving group"],[row.cameraAtoms.nucleophile,"Nucleophile"]];
       if(row.cameraAtoms.base!==undefined)siteTags.push([row.cameraAtoms.target,"β-H"],[row.cameraAtoms.base,"Base"]);
+      if(row.cameraAtoms["proton acceptor"]!=null)siteTags.push([row.cameraAtoms["proton acceptor"],"Proton acceptor"]);
       for(const [i,label] of siteTags){
           if(i==null)continue;
         const tag=document.createElement("span");tag.className="centerBadge transferBadge";tag.textContent=label;
@@ -158,6 +168,13 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
       for(const [i,tag] of transferTags){
         const pos=atoms[i].position.clone().project(camera);
         tag.hidden=!atoms[i].visible || Math.abs(pos.z)>1;
+        const acceptor=row.cameraAtoms["proton acceptor"], donor=row.cameraAtoms.nucleophile;
+        if(acceptor!=null && (i===acceptor || i===donor)){
+          // Place both tags outside the proton's path, including after orbiting.
+          const other=atoms[i===acceptor?donor:acceptor].position.clone().project(camera);
+          tag.style.transform=pos.x<other.x?"translate(calc(-100% - 18px),8px)":"translate(18px,8px)";
+          tag.style.maxWidth="128px";
+        }
         tag.style.left=((pos.x+1)*50)+"%";tag.style.top=((1-pos.y)*50)+"%";
       }
       for(const [i,tag] of chargeTags){
@@ -192,7 +209,7 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
     fitViewport();
     const resize=new ResizeObserver(fitViewport);
     resize.observe(container);
-    state.current={camera,controls,kit,sticks,atoms,halos,lines,incident,tube,solid,forming,markers,ghost,clash,badge,render,updateCharges,previousEye:-1};
+    state.current={camera,controls,kit,sticks,atoms,halos,lines,incident,tube,solid,forming,markers,ghost,clash,badge,render,updateCharges,transferTags,previousEye:-1};
     return ()=>{
       badge.remove();
       for(const tag of chargeTags.values())tag.remove();
@@ -211,11 +228,20 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
   useEffect(()=>{
     const s=state.current;
     if(!s)return;
-    const [,coords,bonds,partial,near]=row.frames[t];
+    const [labels,coords,bonds,partial,near]=row.frames[t];
+    const acceptor=row.cameraAtoms["proton acceptor"];
+    if(acceptor!=null){
+      const complete=bonds.some(pair=>pair.includes(acceptor)&&pair.includes(row.cameraAtoms["transferred proton"]));
+      for(const [i,tag] of s.transferTags){
+        if(i===acceptor)tag.textContent=complete?row.afterProtonLoss.acid:"Proton acceptor · "+row.afterProtonLoss.acceptor;
+        if(i===row.cameraAtoms.nucleophile)tag.textContent=complete?"Product":labels[i].endsWith("+")||t>=79?"Intermediate":"Nucleophile";
+      }
+    }
     coords.forEach((p,i)=>{
       s.atoms[i].position.fromArray(p); s.halos[i].position.fromArray(p);
       s.atoms[i].visible=i!==eye; s.halos[i].visible=clouds&&i!==eye;
-      s.atoms[i].children[0].visible=highlighted?.includes(i)??false;
+      s.atoms[i].children[0].visible=!!highlighted?.includes(i) || (i===row.cameraAtoms["transferred proton"] && t>=70);
+      if(i===row.cameraAtoms["transferred proton"])s.atoms[i].scale.setScalar(.23);
     });
     const point=row.teachingPoints?.find(p=>p.frame===t);
     for(const [frame,group] of s.markers)group.visible=frame===t;
@@ -315,7 +341,28 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
     s.camera.rotation.copy(angles);
     s.render();
   }
+  function clearHover(){
+    cursor.current=null;
+    setHitAtom(null);
+    preview(null);
+  }
+  function inspectHover(e){
+    const s=state.current;
+    if(!s)return;
+    const {ray,approach}=pickRay(e);
+    preview(approach??null);
+    if(approach!=null){setHitAtom(null);return;}
+    const [hit]=ray.intersectObjects([...s.atoms,...s.sticks,...s.incident.children].filter(mesh=>mesh.visible),false);
+    if(!hit){setHitAtom(null);return;}
+    const rect=host.current.getBoundingClientRect();
+    const index=hit.object.userData.bond?.[0]??s.atoms.indexOf(hit.object);
+    setHitAtom({index,x:e.clientX-rect.left,y:e.clientY-rect.top});
+  }
+  useEffect(()=>{
+    if(cursor.current)inspectHover(cursor.current);
+  },[row,t,eye,zoom,resetKey]);
   function down(e){
+    clearHover();
     if(!e.isPrimary){gesture.current=null;return;}
     if(pan || e.button!==0)return;
     gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,drag:false};
@@ -324,7 +371,8 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
   function move(e){
     const g=gesture.current;
     if(!e.buttons && e.pointerType!=="touch"){
-      preview(point?pickRay(e)?.approach??null:null);
+      cursor.current={clientX:e.clientX,clientY:e.clientY};
+      inspectHover(cursor.current);
       return;
     }
     if(!g || g.id!==e.pointerId)return;
@@ -368,8 +416,8 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
   }
   return <div className={inline?"cameraStage space":"cameraStage"}><div className="cameraCanvas" ref={host} tabIndex={0}
     onPointerDownCapture={down} onPointerMoveCapture={move} onPointerUpCapture={upPointer}
-    onPointerLeave={()=>preview(null)} style={{cursor:hover!=null?"pointer":undefined}}
-    onPointerCancel={()=>{gesture.current=null;preview(null)}}
+    onPointerLeave={clearHover} style={{cursor:hover!=null?"pointer":undefined}}
+    onPointerCancel={()=>{gesture.current=null;clearHover()}}
     onKeyDown={e=>{
       if(inline && e.key==="Escape"){preview(null);onTrial(null);}
       if(inline && e.key.startsWith("Arrow")){
@@ -386,6 +434,9 @@ export function Scene({inline=false,row, signs, t, eye, aim, zoom, clouds, conta
     }} aria-label="Perspective molecular view"/>{children}
     {point && [...(point.approaches??[]).map(p=>"Try approach: "+p.label),...(point.arrows??[]).map((_,i)=>"Explain productive approach "+(i+1))].map((label,i)=>
       <button key={i} className="approachKey" onFocus={()=>preview(i)} onBlur={()=>preview(null)} onClick={()=>onTrial(i)}>{label}</button>)}
+    {compound && shown==null && <CanvasNote anchor={()=>hitAtom}>
+      {compound.structure?<MoleculeName structure={compound.structure} fallback={compound.name} readOnly/>:compound.name}
+    </CanvasNote>}
     <AttackNote point={point} index={shown} anchor={anchor} refresh={refresh}/>
     {eye>=0 && <LookStick key={eye} turn={turn}/>}</div>;
 }

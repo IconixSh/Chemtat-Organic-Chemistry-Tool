@@ -1,3 +1,36 @@
+// Identify the species under the cursor using the bonds at the current frame.
+export function hoveredCompound(row,t,index){
+  const m=row.molecules, sites=row.cameraAtoms;
+  if(!m || index==null)return null;
+  const [labels,,bonds,partial]=row.frames[t];
+  const bonded=(a,b)=>bonds.some(([i,j])=>a===i&&b===j || a===j&&b===i);
+  const leaving=sites["leaving group"], center=sites["reaction center"];
+  const acceptor=sites.base??sites["proton acceptor"];
+  const h=sites["β-hydrogen"]??sites["transferred proton"];
+  const transferred=acceptor!=null && bonded(acceptor,h);
+  const reagent={structure:m.reagent,name:m.reagentName};
+  if(index===h && !transferred && partial.some(([a,b])=>a===h || b===h))
+    return {name:"Proton in transfer"};
+  if(index>=m.acceptorOffset || (sites.base!=null && index>=m.offset) || (transferred && index===h)){
+    return transferred?{structure:m.acid,name:row.afterProtonLoss?.acid??m.acidFormula}:reagent;
+  }
+  if(m.departing.includes(index) && !bonded(center,leaving)){
+    const ion={"Br-":"Bromide ion","Cl-":"Chloride ion","I-":"Iodide ion","F-":"Fluoride ion","O-":"Hydroxide ion",O:"Water"};
+    return {name:ion[labels[leaving]]??"Departing group"};
+  }
+  if(sites.base!=null?transferred:bonded(sites.target,sites.nucleophile)){
+    if(row.afterProtonLoss && !transferred)return {structure:row.smiles,name:"Protonated intermediate"};
+    return {structure:row.afterProtonLoss?.smiles??row.smiles,name:"Product"};
+  }
+  if(index>=m.offset)return reagent;
+  if(m.cation && !bonded(center,leaving) && !partial.some(pair=>pair.slice(0,2).includes(leaving))){
+    if(sites["migrating atom"]!=null && !bonded(sites.target,sites["migrating atom"]))
+      return {name:"Rearranging carbocation"};
+    return {structure:m.cation,name:"Carbocation intermediate"};
+  }
+  return {structure:m.substrate,name:"Starting material"};
+}
+
 export function pairKey(a,b){
   return a<b ? a+"-"+b : b+"-"+a;
 }
@@ -42,6 +75,8 @@ export function chargeSigns(frame,sites,initial){
   const leaving=sites?.["leaving group"], donor=sites?.base??sites?.nucleophile;
   const changing=i=>frame[3].some(([a,b])=>a===i||b===i);
   if(changing(leaving))signs[leaving]=initial[leaving].endsWith("+")?"δ+":"δ−";
+  const acceptor=sites?.["proton acceptor"];
+  if(acceptor!=null && changing(acceptor))signs[acceptor]="δ+";
   if(changing(donor))signs[donor]=initial[donor].endsWith("-")?"δ−":"δ+";
   return signs;
 }

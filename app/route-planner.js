@@ -266,7 +266,7 @@ function RouteLine({steps,current,onSelect,reasonId}){
         <Cell className="lineArrow" aria-current={current===i?"step":undefined} aria-controls={reasonId}
           title={onSelect?"View step "+(i+1)+" and explain this reagent":step.reagent}
           onClick={onSelect && (()=>onSelect(i,"arrow"))}>
-          <span><small>Step {i+1}</small><strong>{step.reagentFormula}</strong></span>
+          <span><small>{step.suggested?"Suggested step":"Step"} {i+1}</small><strong>{step.reagentFormula}</strong></span>
           <i aria-hidden="true"/><small>{step.reagent}</small>
         </Cell>
         {structure(i,step.image,step.productFormula,step.product,true)}
@@ -633,6 +633,45 @@ function ForwardReaction({built,build}){
 const synthesisTabs=[["planner","Organic Conversions"],["forward","Make a reaction"]];
 
 // A single library compound can support several routes, including direct substitution.
+const methodKey="chemtat.checked-methods.v1";
+function readMethods(){
+  try{
+    const entries=JSON.parse(localStorage.getItem(methodKey)??"[]");
+    return Array.isArray(entries)?entries.slice(0,50).filter(recipe=>Array.isArray(recipe) && recipe.length>0 && recipe.length<=12 &&
+      recipe.every(step=>step && ["start","end","group","reagent"].every(key=>typeof step[key]==="string"))):[];
+  }catch{return [];}
+}
+
+function storeMethod(recipe,save){
+  try{
+    const key=JSON.stringify(recipe);
+    const entries=readMethods().filter(item=>JSON.stringify(item)!==key);
+    if(save)entries.unshift(recipe);
+    localStorage.setItem(methodKey,JSON.stringify(entries.slice(0,50)));
+    return save?"saved":"removed";
+  }catch{return "failed";}
+}
+
+function SavedMethods(){
+  const [methods,refresh]=useState([]);
+  const [open,setOpen]=useState(false);
+  useEffect(()=>refresh(readMethods()),[]);
+  const [error,setError]=useState(false);
+  if(!methods.length)return null;
+  return <details className="savedMethods" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Saved methods on this browser ({methods.length})</summary>
+    {open && methods.map((steps,i)=><div className="methodMemory" key={i}>
+      <span><MoleculeName structure={steps[0].start}/> → <MoleculeName structure={steps.at(-1).end}/>
+        <small>{steps.map(step=>step.reagent).join(" → ")}</small></span>
+      <button type="button" onClick={()=>{
+        setError(storeMethod(steps,false)==="failed");
+        refresh(readMethods());
+      }}>Forget method</button>
+    </div>)}
+    {error && <p role="alert">Could not update browser storage.</p>}
+  </details>;
+}
+
 function plannerRequest({choices=[],...fields}){
   if(!choices.length)return fields;
   return {...fields,reagents:[...new Set(choices.flatMap(c=>c.rules))],
@@ -667,8 +706,8 @@ export function NamedReactions({onPlan}){
   </section>}</>;
 }
 
-function MethodEditor({form,route,onBack}){
-  const [preview,setPreview]=useState(null);
+function MethodEditor({form,start,goal,fromRoutes,onBack}){
+  const [attempt,showAttempt]=useState(false);
   const [groups,setGroups]=useState([{conditions:[],partner:form.partner||"",id:0}]);
   const [editing,edit]=useState(0), nextId=useRef(1);
   const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -681,29 +720,37 @@ function MethodEditor({form,route,onBack}){
   async function check(picks={}){
     const controller=new AbortController();
     pending.current=controller;
-    setBusy(true);setError("");setPreview(null);
+    setBusy(true);setError("");showAttempt(false);
     try{
-      const response=await post("/api/plan",{...plannerRequest(form),mode:"check-method",
+      const response=await post("/api/plan",{...plannerRequest(form),mode:"check-method",savedMethods:readMethods(),
         groups:groups.map(g=>g.conditions),partners:groups.map(g=>g.partner),picks},controller.signal);
-      setResult({...response,picks});
+      if(controller.signal.aborted)return;
+      const memory=response.verdict==="match" && !response.knownMethod && response.recipe?.length?storeMethod(response.recipe,true):null;
+      setResult({...response,picks,memory});
     }catch(e){if(!controller.signal.aborted)setError(e.message);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
   const steps=result && [...result.stages,...(result.branchStep==null?result.outcomes:[])];
   const keep=result?.keepSteps;
   const suggested=result?.suggestedSteps;
-  const displayed=preview===null?steps:[...steps.slice(0,keep),...suggested];
-  const titles={match:"Target reached",different:"Different product",unsupported:"Step not verified",choose:"Choose a product"};
+  const guided=!!keep && !attempt;
+  const displayed=guided?[...steps.slice(0,keep),...suggested.map(s=>({...s,suggested:true}))]:steps;
+  const firstStep=guided?Math.min(keep,displayed.length-1):0;
+  const titles={match:"Correct! Your method reaches the target.",different:"Your method did not reach the target",unsupported:"Your method could not be completed",choose:"Choose a product"};
+  const failed=result && ["different","unsupported"].includes(result.verdict);
   return <>
-    <ResultHeader title={keep?"How to finish your method":result?titles[result.verdict]:"Check your method"} action="Back to routes" onEdit={onBack}>
+    <ResultHeader title={result?titles[result.verdict]:"Check your method"} action={fromRoutes?"Back to routes":"Back to conversion"} onEdit={onBack}>
+      {keep && <>
+        <button type="button" onClick={()=>showAttempt(!attempt)}>{attempt?"Show suggested route":"Show my attempt"}</button>
+      </>}
       {result && <button type="button" onClick={()=>{edit(result.branchStep??Math.min(result.stages.length,groups.length-1));setResult(null);}}>Edit method</button>}
     </ResultHeader>
     {!result?<form className="methodEditor" onSubmit={e=>{e.preventDefault();check();}}>
       <fieldset disabled={busy}>
-        <div className="methodGoal">{[route[0].reactant,route.at(-1).product].map((s,i)=>
+        <div className="methodGoal">{[start,goal].map((s,i)=>
           <div key={i}><small>{i?"Target product":"Starting material"}</small>
             <LiveDrawing value={s} label={i?"Target":"Start"} immediate/><MoleculeName structure={s}/></div>)}</div>
-        <p>Choose the reagents for each step in order. Reagents in the same step act together. You can use any supported condition.</p>
+        <p>Choose the reagents for each step in order. Reagents in the same step act together. Only new, correct methods are saved in this browser.</p>
         <div className="reactionMiddle">
           {groups.map((group,i)=><div key={group.id} className="methodRow">
             <b>Step {i+1}</b>
@@ -727,29 +774,28 @@ function MethodEditor({form,route,onBack}){
         </div>
       </fieldset>
     </form>:<>
-      <div className="methodFeedback" data-verdict={result.verdict} role="status">
-        {result.message} {result.hint} Target <b><MoleculeName structure={route.at(-1).product}/></b>
+      {!result.knownMethod && <div className="methodFeedback" data-verdict={result.verdict} role="status">
+        {failed && <strong>{result.verdict==="different"?"Wrong product.":result.message.split(" This does not rule out")[0]} </strong>}
+        {result.verdict==="choose" && result.message}
+        {result.hint} Target <b><MoleculeName structure={goal}/></b>
+        {result.memory && <div className="methodMemory">
+          {result.memory==="saved"?"Saved in this browser. Chemtat will recheck these steps for future conversions.":result.memory==="removed"?"Removed from this browser.":"Browser storage unavailable. Your result is unchanged."}
+          {result.memory!=="failed" && <button type="button" onClick={()=>setResult({...result,memory:storeMethod(result.recipe,result.memory!=="saved")})}>
+            {result.memory==="saved"?"Forget method":"Save method"}
+          </button>}
+        </div>}
         {!!steps.length && result.verdict!=="match" && <> · {result.verdict==="different"?"Predicted product":"Product so far"} <b><MoleculeName structure={steps.at(-1).product}/></b></>}
-      </div>
-      {keep && <section className="methodHelp" aria-label="Suggested completion">
-        <div><strong>Keep {keep===1?"step 1":"steps 1–"+keep}.</strong>{" "}
-          {suggested.length===0?"You already reached the target. Stop here.":<>
-            {keep<groups.length?"Replace the remaining steps":"Continue"} from <b><MoleculeName structure={steps[keep-1].product}/></b>.
-            {" "}Select a suggested step to see it in 3D.
-          </>}
-          {preview!==null && <button type="button" onClick={()=>setPreview(null)}>Show my attempt</button>}
-        </div>
-        {suggested.map((s,i)=><button key={i} type="button" aria-pressed={preview===i}
-          onClick={()=>setPreview(i)}>
-          <strong>Step {keep+i+1} · {s.reagent}</strong> {s.reagentFormula} → <MoleculeName structure={s.product}/>
-          <small>{s.rationale || s.title}</small>
-        </button>)}
-      </section>}
+        {keep && <div className="methodGuide">
+          <b>{guided?"Suggested correction":"Your attempt"}</b> · {suggested.length===0?
+            "Stop after step "+keep+". You already reached the target.":
+            <>Keep {keep===1?"step 1":"steps 1 to "+keep}. Continue from <b><MoleculeName structure={steps[keep-1].product}/></b>.</>}
+        </div>}
+      </div>}
       {result.branchStep!=null && <div className="methodBranches">{result.outcomes.map((step,i)=>
         <button type="button" key={i} disabled={busy} onClick={()=>check({...result.picks,[result.branchStep]:i})}>
           <img src={step.image} alt={step.productFormula}/><MoleculeName structure={step.product}/><small>{step.reagent}</small>
         </button>)}</div>}
-      {!!displayed.length && <SequenceAnimation key={displayed.length+"-"+preview} steps={displayed} startAt={preview===null?0:keep+preview}/>}
+      {!!displayed.length && <SequenceAnimation key={displayed.length+"-"+guided} steps={displayed} startAt={firstStep}/>}
       {error && <p role="alert">{error}</p>}
     </>}
   </>;
@@ -816,6 +862,7 @@ export default function RoutePlanner({built,build}){
   const [result,setResult]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   useEffect(()=>{
     if(!built)return;
+    setChecking(false);
     if(built.slot==="named"){
       const selected=built.reaction;
       cancelPlacement();
@@ -834,7 +881,14 @@ export default function RoutePlanner({built,build}){
     const controller=new AbortController();active.current=controller;
     cancelPlacement();
     selectRoute(0);setChecking(false);
-    try{setResult(await post("/api/plan",{...plannerRequest(form),mode:"routes"},controller.signal));}
+    try{
+      if(e.nativeEvent.submitter?.value==="own-method"){
+        const pair=await post("/api/plan",{mode:"method-inputs",reactant:form.reactant,target:form.target},controller.signal);
+        if(!controller.signal.aborted)setChecking(pair);
+      }else{
+        setResult(await post("/api/plan",{...plannerRequest(form),mode:"routes",savedMethods:readMethods()},controller.signal));
+      }
+    }
     catch(e){if(!controller.signal.aborted)setError(e.message);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
@@ -856,7 +910,7 @@ export default function RoutePlanner({built,build}){
   <div role="tabpanel" aria-labelledby="forward-tab" id="forward-panel" hidden={tab!=="forward"}><ForwardReaction built={built} build={build}/></div>
   <div role="tabpanel" aria-labelledby="planner-tab" id="planner-panel" hidden={tab!=="planner"}>
   <div className="routePlanner" aria-busy={busy}>
-  <form hidden={!!result?.steps.length} onSubmit={submit}><fieldset disabled={busy}>
+  <form hidden={!!checking || !!result?.steps.length} onSubmit={submit}><fieldset disabled={busy}>
     <div className="plannerFields"><div className="conversionForm">
     <h2>Plan a conversion</h2>
     <div className="conversionPair">
@@ -879,7 +933,10 @@ export default function RoutePlanner({built,build}){
       <SchemeInput label="Coupling partner (optional)" fieldProps={destination("partner")} displayName={libraryNames.get(form.partner)} onBuild={build} onPlace={smiles=>change("partner",smiles,true)} generated={form.generated?.partner}
         placeholder="IUPAC name or SMILES" maxLength={160} value={form.partner} onChange={e=>change("partner",e.target.value)}/>
     <label>Maximum steps<select value={form.depth} onChange={e=>change("depth",+e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
-    <button className="primary">{busy?"Searching…":"Find route"}</button>
+    <div className="conversionActions">
+      <button type="submit" className="primary">{busy?"Working…":"Find route"}</button>
+      <button type="submit" value="own-method">Check my method</button>
+    </div>
     </div>
     <div className="reagentDrop" {...destination("choices")} role="group" tabIndex={0} aria-label="Reagents"
       onClick={e=>{if(!e.target.closest("button"))openLibrary();}}
@@ -901,16 +958,18 @@ export default function RoutePlanner({built,build}){
       guide="Click to add a reagent or drag to the starting material, target product or coupling partner.">
       <ChemicalLibrary placement={placement}/>
     </SchemeLibrary></div>
+    {!checking && !result?.steps.length && <SavedMethods/>}
   </fieldset></form>
-    {current && checking && <MethodEditor form={form} route={current} onBack={()=>setChecking(false)}/>}
+    {checking && <MethodEditor form={form} start={checking.start} goal={checking.goal} fromRoutes={!!current} onBack={()=>setChecking(false)}/>}
     {current && !checking && <>
       <ResultHeader title={<>{current.length}-step route to <MoleculeName structure={current.at(-1).product}/></>} action="Plan new synthesis" onEdit={()=>setResult(null)}>
-        {routes.length>1 && <label className="routeChoice" title="Shortest routes first, then simpler reagents. Up to four routes are shown.">Routes
+        {routes.length>1 && <label className="routeChoice" title="Shortest routes first, then simpler reagents. Saved methods are rechecked for this conversion.">Routes
           <select aria-label="Compare routes" value={routeIndex} onChange={e=>selectRoute(+e.target.value)}>
-            {routes.map((steps,i)=><option key={i} value={i}>{i===0?"Recommended":"Route "+(i+1)} · {steps.length} step{steps.length!==1?"s":""} · {steps.map(s=>s.reagentFormula||s.reagent).join(" → ")}</option>)}
+            {routes.map((steps,i)=><option key={i} value={i}>{i===0?"Recommended":"Route "+(i+1)}{steps[0].savedMethod?" · Your method":""} · {steps.length} step{steps.length!==1?"s":""} · {steps.map(s=>s.reagentFormula||s.reagent).join(" → ")}</option>)}
           </select>
         </label>}
-        <button type="button" onClick={()=>setChecking(true)}>Check my method</button>
+        {current[0].savedMethod && <small role="status">From your saved method · Rechecked</small>}
+        <button type="button" onClick={()=>setChecking({start:current[0].reactant,goal:current.at(-1).product})}>Check my method</button>
       </ResultHeader>
       {result.message && <p role="status">{result.message}</p>}
       <SequenceAnimation key={routeIndex} steps={current} replaceStep={async (index,item,signal)=>{
@@ -922,6 +981,7 @@ export default function RoutePlanner({built,build}){
         if(next?.reactant!==previous.reactant || next.product!==previous.product || next.reagent!==item.reagent)
           throw Error("The alternative did not match this step. Your route is unchanged.");
         const updated=current.map((step,i)=>i===index?{...next,name:previous.name}:step);
+        updated[0]={...updated[0],savedMethod:false};
         setResult({...result,...(routeIndex===0?{steps:updated}:{alternatives:result.alternatives.map((r,i)=>i===routeIndex-1?updated:r)})});
       }}/></>}
   </div></div></>;

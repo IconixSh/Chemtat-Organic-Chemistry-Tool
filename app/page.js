@@ -12,7 +12,7 @@ import "./workspaces.css";
 import "./studio.css";
 import "./labs.css";
 import "./chemtat.css";
-import {ModelBoard,Glyph} from "./studio";
+import {ModelBoard,Glyph,Tool} from "./studio";
 import ChemicalLibrary from "./chemical-library";
 import StructuralIsomers from "./structural-isomers";
 import StereoCompare from "./stereo-compare";
@@ -48,15 +48,13 @@ function useSchemeDrawings(form,active){
   const nuc=(lookupInput(inputs.donors,form.nucleophile)||"").toLowerCase();
   const sol=(lookupInput(inputs.solvents,form.solvent)||"").toLowerCase();
   const donor=form.nucleophileSmiles || (nuc?"":form.nucleophile.trim());
-  const medium=sol?"":form.solvent.trim();
   const ids={substrate:substrate && "substrate:"+substrate,
-    nucleophile:donor?"donor:"+donor:nuc && "nucleophile:"+nuc,
-    solvent:medium?"medium:"+medium:sol && "solvent:"+sol};
+    nucleophile:donor?"donor:"+donor:nuc && "nucleophile:"+nuc};
   const pair=sol && ids.nucleophile && JSON.stringify([ids.nucleophile,sol,!!form.nucleophileSmiles]);
   const catalog=active && !images["solvent:water"];
   useEffect(()=>{
     if(!active)return;
-    const fields=Object.fromEntries(Object.entries({substrate,donor,medium})
+    const fields=Object.fromEntries(Object.entries({substrate,donor})
       .filter(([role,value])=>value && !(role+":"+value in images)));
     const assess=!!pair && !(pair in images);
     if(!catalog && !assess && !Object.keys(fields).length)return;
@@ -75,8 +73,8 @@ function useSchemeDrawings(form,active){
       }
     },catalog?0:260);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[active,substrate,donor,medium,catalog,pair]);
-  return {images,ids,assessment:pair?images[pair]:null,unsupported:{nucleophile:false,solvent:!!medium}};
+  },[active,substrate,donor,catalog,pair]);
+  return {images,ids,assessment:pair?images[pair]:null};
 }
 
 function ConditionPicker({field,label,value,onChange,children}){
@@ -149,23 +147,50 @@ function ConditionPicker({field,label,value,onChange,children}){
   </div>;
 }
 
-function ReagentStrength({assessment,reaction}){
-  const elimination=reaction==="E1" || reaction==="E2";
+function StrengthRating({label,action,rating,children}){
+  const levels=["weak","moderate","strong"];
+  const [open,setOpen]=useState(false);
+  return <div className="strengthRating"
+    onPointerEnter={e=>{if(e.pointerType==="mouse")setOpen(true);}}
+    onPointerLeave={e=>{if(e.pointerType==="mouse")setOpen(false);}}
+    onBlur={()=>setOpen(false)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}}>
+    <button type="button" aria-expanded={open}
+      onFocus={e=>{if(e.target.matches(":focus-visible"))setOpen(true);}}
+      onClick={e=>{if(e.detail===0 || e.nativeEvent.pointerType!=="mouse")setOpen(v=>!v);else setOpen(true);}}>
+      <span className="strengthHeading"><b>{label}</b><strong>{rating.level}</strong></span>
+      <span className="strengthMeter" aria-hidden="true">
+        {levels.map((level,i)=><span key={level} data-lit={i<=levels.indexOf(rating.level)}/>)}
+      </span>
+    </button>
+    {open && <div className="strengthExplanation">
+      <b>{action}</b>
+      <p>{children}</p>
+      <p><b>Why {rating.level}?</b> {rating.reason}</p>
+    </div>}
+  </div>;
+}
+
+function ReagentStrength({assessment,reaction,children}){
   const base=assessment?.base;
-  const primary=elimination?base:assessment;
-  const secondary=elimination?assessment:base;
-  return <div className="nucleophileStrength" role="status">
-    <div className="strengthPair">
-      <span><b>{elimination?"Base":"Nucleophile"} strength</b> {primary && <strong>{primary.level}</strong>}</span>
-      {secondary && <span>{elimination?"Nucleophile":"Base"} <strong>{secondary.level}</strong></span>}
-    </div>
-    <p>{primary?.reason ?? (assessment===undefined?"Checking the reagent and solvent…":"Choose a supported reagent and solvent to estimate strength.")}</p>
-    {base && <>
-      <p>{reaction==="E1"?"In E1 the leaving group leaves first. Even a weak base can then remove a neighbouring proton. A strong base usually favours E2 instead.":reaction==="E2" && base.level!=="strong"?"E2 normally requires a strong base. Try ethoxide or tert-butoxide.":base.effect}</p>
-      <details><summary>Base or nucleophile?</summary>
-        <p>Basicity describes how readily a reagent accepts a proton. Nucleophilicity describes how fast it attacks a site such as carbon.</p>
-        <p>{secondary.reason}</p>
-        {!base.bulky && <p>For example, tert-butoxide is a strong base but a weak nucleophile. Its three methyl groups hinder attack on carbon more than removal of a small hydrogen, favouring E2 over SN2.</p>}
+  return <div className="nucleophileStrength">
+      <div className="strengthPair">
+        {children}
+        {base && <>
+        <StrengthRating label="Nucleophile" action="Substitution (SN2)" rating={assessment}>
+          A stronger nucleophile attacks an accessible carbon faster, replacing the leaving group.
+        </StrengthRating>
+        <StrengthRating label="Base" action="Elimination (E2)" rating={base}>
+          A stronger base removes a neighbouring hydrogen more readily. A double bond forms as the leaving group departs.
+        </StrengthRating>
+        </>}
+      </div>
+    {!base?<p role="status">{assessment===undefined?"Checking the reagent and solvent...":"Choose a supported reagent and solvent to estimate strength."}</p>:<>
+      <p className="pathwayEffect"><b>Which pathway is favoured? </b>
+        {reaction==="E1"?"In E1 the leaving group leaves first. Even a weak base can then remove a neighbouring proton. A strong base usually favours E2 instead.":reaction==="E2" && base.level!=="strong"?"E2 normally requires a strong base. Try ethoxide or tert-butoxide.":base.effect}
+      </p>
+      <details><summary>How do the pathways compete?</summary>
+        <p>A reagent can be strong in both roles. A bulky base such as tert-butoxide can reach a hydrogen more easily than a crowded carbon, so it often favours E2 over SN2 when a suitably aligned hydrogen is present.</p>
+        <p>In SN1 and E1, the leaving group departs first, forming a carbocation. A nucleophile can then bond to the positively charged carbon (SN1), or a base can remove a neighbouring hydrogen to form a double bond (E1). Neither route requires a strong reagent.</p>
       </details>
     </>}
   </div>;
@@ -198,30 +223,29 @@ function MechanismLegend({row,contacts,fullscreen}){
   </div>;
 }
 
-function Model(props){
+function Model({setClouds,setContacts,...props}){
+  const [help,setHelp]=useState(false);
+  const viewerTools=<>
+    <Tool name="orbit" label="Electron clouds" active={props.clouds} onClick={()=>setClouds(v=>!v)}/>
+    <Tool name="contacts" label="Close contacts" active={props.contacts} onClick={()=>setContacts(v=>!v)}/>
+    <Tool name="help" label="3D viewer help" active={help} onClick={()=>setHelp(v=>!v)}/>
+  </>;
   const [zoom,setZoom]=useState(1),[resetKey,reset]=useState(0);
-  return <ModelBoard zoom={zoom} setZoom={setZoom} onReset={()=>reset(v=>v+1)}>
+  return <ModelBoard viewerTools={viewerTools} zoom={zoom} setZoom={setZoom} onReset={()=>reset(v=>v+1)}>
+    {help && <div className="reactionHelp" role="status">Drag to rotate. Scroll or pinch to zoom. Click an atom for its view or a bond for orbitals. δ indicates partial charge.</div>}
     <ReactionScene {...props} inline zoom={zoom} eye={-1} resetKey={resetKey}/>
   </ModelBoard>;
-}
-
-function ProtonTransfer({frame,sites,linked}){
-  const h=sites.target,base=sites.base;
-  const weight=other=>{
-    const connects=([a,b])=>(a===h&&b===other)||(a===other&&b===h);
-    return frame[2].some(connects)?1:frame[3].find(connects)?.[2]??0;
-  };
-  const accepted=weight(base);
-  return <div className="protonTransfer"><strong>β-H transfer</strong>
-    <label>Cβ–H <meter min="0" max="1" value={weight(sites["beta carbon"])}/></label>
-    <label>Base–H <meter min="0" max="1" value={accepted}/></label>
-    <span>{linked(accepted===1?"The conjugate acid holds the β-hydrogen.":accepted===0?"The β-hydrogen is bonded to carbon.":"The base accepts the β-hydrogen as the C–H bond breaks.")}</span></div>;
 }
 
 function ReactionAnalysis({result,active,onSelect,pinned,pin,children}){
   const [preview,showDetail]=useState(null);
   const detail=pinned?active:preview;
   const scores=Object.entries(result.scores).filter(([name])=>result.rows.some(r=>r.family===name));
+  function chooseMechanism(name){
+    pin(true);
+    if(active!==name)onSelect(result.rows.findIndex(r=>r.family===name));
+  }
+  const position=scores.findIndex(([name])=>name===active);
   return <div className="reactionAnalysis">
     {scores.length>0 && <>
       <h2>Mechanism estimates</h2>
@@ -230,18 +254,24 @@ function ReactionAnalysis({result,active,onSelect,pinned,pin,children}){
           onPointerEnter={e=>{if(e.pointerType!=="touch")showDetail(name);}}
           onPointerLeave={e=>{if(e.pointerType!=="touch")showDetail(null);}}
           onFocus={()=>showDetail(name)} onBlur={()=>showDetail(null)}
-          onClick={()=>{pin(true);if(active!==name)onSelect(result.rows.findIndex(r=>r.family===name));}}
+          onClick={()=>chooseMechanism(name)}
           onKeyDown={e=>{if(e.key==="Escape")showDetail(null);}}>
           <small>{name}</small><strong>{score}%</strong></button>)}</div>
-      <div className="scoreHint">{scores.length>1?"Select a percentage to switch pathways.":"Select a percentage to see why."}</div>
+      {scores.length>1 && position>=0 && <div className="mechanismSlider" style={{"--count":scores.length}}>
+        <div aria-hidden="true">{scores.map(([name])=><span key={name}/>)}</div>
+        <input type="range" min="0" max={scores.length-1} step="1" value={position}
+          aria-label="Choose reaction mechanism" aria-valuetext={active+" "+scores[position][1]+"%"}
+          onChange={e=>chooseMechanism(scores[e.target.valueAsNumber][0])}/>
+      </div>}
     </>}
-    {children}
     {detail && result.explanations[detail] && <aside className="teachingPoint">
         {pinned && <button type="button" className="closeReason" aria-label="Close explanation"
           onClick={()=>{showDetail(null);pin(false);}}>×</button>}
         <div role="status"><strong>Why {detail}?</strong><p>{result.explanations[detail]}</p></div>
       </aside>}
-    <ReagentStrength assessment={result.assessment} reaction={active}/>
+    {scores.length>0 && !detail && <div className="scoreHint">{scores.length>1?"Drag the slider to switch pathways.":"Select a percentage to see why."}</div>}
+    {!scores.length && !detail && result.explanations[active] && <button type="button" onClick={()=>pin(true)}>Why {active}?</button>}
+    {children}
     <p>{result.context}</p>
     {result.rates && <details>
       <summary>Substitution rate trends</summary>
@@ -347,7 +377,7 @@ function Results({result,embedded=true}){
     if(t===100)seek(0);
     play(!playing);
   }
-  const structures = row && <div className="pair">{[[result.reactant,"Reactant"],[row.image,"Product"]].map(([src,label])=><figure key={label}><img src={src} alt={label+" bond-line structure"}/><figcaption>{label}</figcaption></figure>)}</div>;
+  const structures = row && <div className="pair">{[[result.reactant,"Reactant"],[row.afterProtonLoss?.image??row.image,row.afterProtonLoss?"Product after proton loss":"Product"]].map(([src,label])=><figure key={label}><img src={src} alt={label+" bond-line structure"}/><figcaption>{label}</figcaption></figure>)}</div>;
   const timeline=<div className="timeline"><button onClick={togglePlayback}>{playing?"Pause":point?"Continue":"Play"}</button><input aria-label="Mechanism timeline" type="range" min="0" max="100" value={t} onChange={e=>{play(false);setTime(Number(e.target.value))}}/><output>{t}%</output></div>;
   const transition=row?.family==="SN2"?row.teachingPoints?.[0]:null;
   const inspector=geometry && <BondInspector key={index} geometry={geometry} onSelect={i=>{if(i>=0)play(false);inspect(i);}}
@@ -357,21 +387,35 @@ function Results({result,embedded=true}){
   const controls = <>
     {row?.aromaticStrokes?.length>0 && <small>{aromaticCaption}</small>}
     <div className="mechanismTools">
-    {frame && row.cameraAtoms?.base!==undefined && <ProtonTransfer frame={frame} sites={row.cameraAtoms} linked={linked}/>}
     {orbitals && transition && <button disabled={t===transition.frame} onClick={()=>{play(false);setTime(transition.frame);}}>Jump to transition state</button>}
-    {!orbitals && <div className="checks"><label><input type="checkbox" checked={clouds} onChange={e=>setClouds(e.target.checked)}/> Electron clouds</label><label><input type="checkbox" checked={contacts} onChange={e=>setContacts(e.target.checked)}/> Close contacts</label></div>}
+    {immersive && !orbitals && <div className="checks"><label><input type="checkbox" checked={clouds} onChange={e=>setClouds(e.target.checked)}/> Electron clouds</label><label><input type="checkbox" checked={contacts} onChange={e=>setContacts(e.target.checked)}/> Close contacts</label></div>}
     </div>
   </>;
+  const productStructure=r=>r.afterProtonLoss?.smiles??r.smiles;
+  const productOptions=new Map();
+  result.rows.forEach((candidate,i)=>{
+    const structure=productStructure(candidate);
+    if(!productOptions.has(structure) || candidate.family===row.family)productOptions.set(structure,i);
+  });
+  const elimination=row?.family==="E1" || row?.family==="E2";
+  const products=elimination?result.rows.filter(r=>r.family===row.family)
+    .sort((a,b)=>Number(b.productRank==="Predicted major")-Number(a.productRank==="Predicted major")):[];
+  function showElimination(product){
+    selectPathway(result.rows.indexOf(product));
+    setView("3D");
+    play(product.frames.length>0);
+    if(window.matchMedia("(max-width: 800px)").matches)viewer.current.scrollIntoView({block:"start"});
+  }
   const model=row ? <div className="mechanismView" ref={viewer} role="region" aria-label="Molecular view" tabIndex={-1}>
     <div className="mechanismHeader">
       <h2>Molecular view</h2>
       {viewSwitch(false)}
     </div>
-    <label className="pathwayPicker">Predicted pathway<select value={index} onChange={e=>selectPathway(Number(e.target.value))}>
-      {result.rows.map((r,i)=><option key={i} value={i}>{r.path} → <MoleculeName structure={r.smiles}/>{r.productRank?" · "+r.productRank:""}</option>)}
+    <label className="pathwayPicker">Predicted product<select value={productOptions.get(productStructure(row))} onChange={e=>selectPathway(Number(e.target.value))}>
+      {Array.from(productOptions,([structure,i])=><option key={structure} value={i}><MoleculeName structure={structure}/></option>)}
     </select></label>
     {view==="2D"?structures:frame?<><div className="mechanismCanvas">
-      {orbitals?(!immersive && inspector):<Model row={row} t={t} signs={signs} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} pinned={selected?.index} clouds={clouds} contacts={contacts} highlighted={highlighted}>{legend}</Model>}
+      {orbitals?(!immersive && inspector):<Model setClouds={setClouds} setContacts={setContacts} row={row} t={t} signs={signs} onPick={openCamera} onBond={inspectPair} onTrial={tryApproach} trial={trial} pinned={selected?.index} clouds={clouds} contacts={contacts} highlighted={highlighted}>{legend}</Model>}
       <FullscreenButton onClick={()=>openCamera()}/>
       {!immersive && timeline}
     </div>
@@ -387,18 +431,29 @@ function Results({result,embedded=true}){
       </div>}
     </dialog>
     </>:<>{structures}<p>{row.geometryNote || "3D coordinates are unavailable for this pathway."} Its reactant and product are shown in 2D.</p></>}
-    {result.rows.some(r=>r.productRank) && <section className="productComparison" aria-label="Product selectivity">
-      {result.rows.map((r,i)=>r.productRank && <details key={r.path+r.smiles} open={r.productRank==="Predicted major"}>
+    {row.afterProtonLoss && (view==="2D" || !frame) && <p className="pathwayEffect">The positively charged intermediate transfers a proton to another molecule of the nucleophile, forming <b><MoleculeName structure={row.afterProtonLoss.smiles}/></b>.</p>}
+    {!elimination && result.rows.some(r=>r.family===row.family && r.productRank) && <section className="productComparison" aria-label="Product selectivity">
+      {result.rows.map((r,i)=>r.family===row.family && r.productRank && <details key={r.path+r.smiles} open={r.productRank==="Predicted major"}>
         <summary>{r.productRank} within {r.family} · <MoleculeName structure={r.smiles}/><img className="productThumb" src={r.image} alt="Compact product structure"/></summary><img src={r.image} alt="Product structure"/><p>{r.rankReason}</p>
         <button onClick={()=>{selectPathway(i);viewer.current.focus({preventScroll:true});viewer.current.scrollIntoView({block:"start"});}}>Explore this product</button>
       </details>)}</section>}
-    {new Set(result.rows.map(r=>r.smiles)).size>1 && !result.rows.some(r=>r.productRank) && <p>Several products are possible. Their major/minor order is unresolved under these conditions.</p>}
+    {!elimination && new Set(result.rows.map(r=>r.smiles)).size>1 && !result.rows.some(r=>r.productRank) && <p>Several products are possible. Their major/minor order is unresolved under these conditions.</p>}
     </div>:<p role="status">No products predicted for these inputs.</p>;
   return <>{embedded?model:<section className="analysis">{model}</section>}
     <ReactionAnalysis result={result} active={row?.family} onSelect={selectPathway} pinned={pinned} pin={pin}>
-      {view!=="2D" && frame && !immersive && <div className="mechanismNotes">
+      {products.length>1 && <section className="eliminationProducts" aria-label={row.family+" products"}>
+        {products.map((product,i)=><button type="button" key={product.smiles}
+          aria-pressed={product===row} onClick={()=>showElimination(product)}>
+          <img src={product.image} alt=""/>
+          <span><small>{product.productRank??"Product "+(i+1)}</small>
+            <b><MoleculeName structure={product.smiles}/></b></span>
+          {product.frames.length?<Glyph name="play"/>:<small>2D</small>}
+        </button>)}
+        <p>{row.rankReason??"The major and minor products cannot be distinguished under these conditions."}</p>
+      </section>}
+      {view!=="2D" && frame && !immersive && (orbitals || row.aromaticStrokes?.length>0) && <div className="mechanismNotes">
         {controls}
-        <small>{orbitals?"Orbital shapes and overlap are schematic. Teal and rust indicate opposite phases.":"Drag to rotate. Scroll or pinch to zoom. Click an atom for its view or a bond for orbitals. δ indicates partial charge."}</small>
+        {orbitals && <small>Orbital shapes and overlap are schematic. Teal and rust indicate opposite phases.</small>}
       </div>}
     </ReactionAnalysis></>;
 }
@@ -458,9 +513,8 @@ export default function Page(){
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
   const solventRef=inputs.solvents[lookupInput(inputs.solvents,form.solvent)];
-  const {images,ids,unsupported,assessment}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
+  const {images,ids,assessment}=useSchemeDrawings(form,mode==="substitution-elimination" && !result);
   const donorLabel=form.reaction?.startsWith("E")?"Base":"Nucleophile";
-  const conditionLabels={nucleophile:donorLabel,solvent:"Solvent",temperature:"Temperature"};
   const labTitles={"molecule-builder":"Structure editor","molecule-search":"Chemical library"};
   return <>{mode==="home" && <BenzeneHome/>}{visited && <main hidden={mode==="home"} className="workspace studio" data-lab={isomerTopic} data-compact={compact}><header className="masthead"><strong><a className="workspaceHome" href="#home" aria-label="Chemtat home" title="Chemtat home"><Glyph name="ring"/></a></strong>
     <nav className="workModes" aria-label="Workspace">{workspaces.map(w=><button key={w.id} aria-label={w.name} title={w.name} aria-pressed={mode===w.id || (w.id==="isomerism" && isomerism)} onClick={()=>navigate(w.id)}><Glyph name={w.icon}/><span>{w.short}</span></button>)}</nav>
@@ -499,17 +553,25 @@ export default function Page(){
   <SchemeStructure src={images[ids.substrate]} pending={!!ids.substrate} label="Substrate"/>
   </div>
   <div className="schemeConditions">
-  {["nucleophile","solvent"].map(key=><div key={key} className="schemeReagent"><ConditionPicker field={key} label={conditionLabels[key]} value={form[key]}
-    onChange={value=>setForm(prev=>({...prev,...(key==="nucleophile"?{nucleophileSmiles:undefined}:{}),[key]:value}))}>
-    {key==="solvent" && solventRef && <small title="Dielectric constant of the pure solvent at the reference temperature. The temperature slider does not change this value.">εᵣ = {solventRef.eps} at {solventRef.temperature} °C</small>}
-  </ConditionPicker><SchemeStructure src={images[ids[key]]} pending={!!ids[key]} label={conditionLabels[key]} unsupported={unsupported[key]}/></div>)}
+  <div className="schemeMedium">
+    <ConditionPicker field="solvent" label="Solvent" value={form.solvent} onChange={solvent=>setForm(prev=>({...prev,solvent}))}>
+      {solventRef && <small title="Dielectric constant of the pure solvent at the reference temperature. The temperature slider does not change this value.">εᵣ = {solventRef.eps} at {solventRef.temperature} °C</small>}
+    </ConditionPicker>
+    <ConditionSlider label="Temperature" values={options.temperature} value={form.temperature} onChange={temperature=>setForm({...form,temperature})}/>
+  </div>
+  <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button>
   </div>
   <div className="schemeUnknown"><span aria-hidden="true">?</span>Product</div>
   </div>
   <div className="schemeSettings">
-  <ReagentStrength assessment={assessment} reaction={form.reaction}/>
-  <ConditionSlider label="Temperature" values={options.temperature} value={form.temperature} onChange={temperature=>setForm({...form,temperature})}/>
-  <button className="primary" disabled={busy}>{busy?"Predicting…":"Predict reaction →"}</button></div>
+  <ReagentStrength assessment={assessment} reaction={form.reaction}>
+    <div className="schemeReagent">
+      <ConditionPicker field="nucleophile" label={donorLabel} value={form.nucleophile}
+        onChange={nucleophile=>setForm(prev=>({...prev,nucleophile,nucleophileSmiles:undefined}))}/>
+      <SchemeStructure src={images[ids.nucleophile]} pending={!!ids.nucleophile} label={donorLabel}/>
+    </div>
+  </ReagentStrength>
+  </div>
   {error && <p role="alert">{error}</p>}</form>
   {mode==="substitution-elimination" && <details className="workspaceLibrary"><summary>Search the chemical library</summary>
     <ChemicalLibrary actions={entry=>entry.smiles && <div className="libraryActions"><button type="button" onClick={()=>fromBuilder(entry.smiles,"Compare pathways")}>Use as predictor substrate</button>

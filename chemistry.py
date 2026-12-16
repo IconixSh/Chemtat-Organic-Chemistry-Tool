@@ -225,6 +225,7 @@ def products(substrate_smiles, nuc_smiles, rearr=False, donor_index=None, *, lea
         # Bond formation consumes a lone pair. Neutral water/alcohols form
         # oxonium adducts; anionic nucleophiles become neutral.
         donor.SetFormalCharge(donor.GetFormalCharge() + 1)
+        prod.SetIntProp("substitutionDonor", donor.GetIdx())
         center = prod.GetAtomWithIdx(target_idx)
         if shift=="hydride shift":
             if center.GetNumExplicitHs():

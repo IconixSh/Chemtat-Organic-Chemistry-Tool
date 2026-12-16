@@ -8,7 +8,7 @@ from rdkit.Chem.Draw import rdMolDraw2D
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 from chemistry import (Chem, INPUTS, input_name, FALLBACK_NUCS, SOLVENTS, aromatic_strokes, best_leaving_group,
                        alkene_preferences, elimination_products, has_benzene_ring, library_donor, model, score_substitution, products, substitution_rates)
-from trajectory import Trajectory
+from trajectory import Trajectory, ProtonTransfer
 from elimination_trajectory import EliminationTrajectory
 from local_naming import parse_names
 
@@ -295,6 +295,29 @@ def explain_mechanism(family, rates, in_ring, solvent, strength, nuc_smiles, bas
     return " ".join(reasons)
 
 
+def viewer_compounds(mol, reagent, track, donor_terms, row):
+    """Map the viewer's explicit atom indices to the source and protonated species."""
+    leaving = row["cameraAtoms"]["leaving group"]
+    info = dict(substrate=Chem.MolToSmiles(mol), reagent=Chem.MolToSmiles(reagent),
+                reagentName=donor_terms[3] if len(donor_terms)>3 else CalcMolFormula(reagent),
+                offset=track.offset, acceptorOffset=len(track.atoms), departing=track.departing)
+    if "base" in row["cameraAtoms"] or "afterProtonLoss" in row:
+        acid = Chem.Mol(reagent)
+        acceptor = acid.GetAtomWithIdx(0)  # reagent SMILES is rooted at the donor
+        acceptor.SetNumExplicitHs(acceptor.GetTotalNumHs()+1)
+        acceptor.SetNoImplicit(True)
+        acceptor.SetFormalCharge(acceptor.GetFormalCharge()+1)
+        Chem.SanitizeMol(acid)
+        info.update(acid=Chem.MolToSmiles(acid), acidFormula=CalcMolFormula(acid))
+    if row["family"] in ("SN1","E1"):
+        ion = Chem.RWMol(mol)
+        carbon = ion.GetAtomWithIdx(row["cameraAtoms"]["reaction center"])
+        carbon.SetFormalCharge(1)
+        ion.RemoveAtom(leaving)
+        info["cation"] = Chem.MolToSmiles(ion)
+    return info
+
+
 def calculate(data):
     mol = resolve_structure(data["substrate"])
     sub_smiles = Chem.MolToSmiles(mol)
@@ -341,8 +364,6 @@ def calculate(data):
         uncertainties.append("Formation of an unstabilized primary or methyl carbocation is unfavorable. Any SN1 candidate here is especially uncertain.")
     unsupported_cation = not rates["sn1"]
     illustrative_sn1 = reaction == "SN1" and unsupported_cation
-    if site.GetFormalCharge() == 0 and mechanism == "Automatic":
-        uncertainties.append("Substitution shows the immediate charged adduct. A donor bearing hydrogen can subsequently lose a proton.")
     if mechanism == "Automatic":
         for product, shift, score in products(sub_smiles,nuc_smiles,rearr=True,donor_index=donor_index):
             if rates["cyclopropylcarbinyl"]:
@@ -383,6 +404,18 @@ def calculate(data):
         row = dict(path=path, smiles=Chem.MolToSmiles(product), family=path.split()[0], weight=weight, percent=None,
                    image=drawing(product), frames=[], aromaticStrokes=ring_strokes,
                    hasBenzene=has_benzene_ring(mol) or has_benzene_ring(product))
+        # Keep the immediate adduct for the charge-balanced attack trajectory.
+        # Remove H only from the newly bonded, positively charged donor.
+        if product.HasProp("substitutionDonor"):
+            neutral=Chem.Mol(product)
+            attached=neutral.GetAtomWithIdx(product.GetIntProp("substitutionDonor"))
+            if (site.GetFormalCharge()==0 and attached.GetSymbol() in ("O","N","S")
+                    and attached.GetFormalCharge()==1 and attached.GetTotalNumHs()):
+                attached.SetNumExplicitHs(attached.GetTotalNumHs()-1)
+                attached.SetNoImplicit(True)
+                attached.SetFormalCharge(0)
+                Chem.SanitizeMol(neutral)
+                row["afterProtonLoss"]=dict(smiles=Chem.MolToSmiles(neutral),image=drawing(neutral))
         try:
             leaving = best_leaving_group(mol).GetIdx()
             reagent = Chem.MolFromSmiles(nuc_smiles)
@@ -417,8 +450,22 @@ def calculate(data):
                 for fragment, offset in ((mol,0),(reagent,track.offset))
                 for bond in fragment.GetBonds() if bond.GetBondTypeAsDouble()>1
             ]
+            motion = track
+            info = row["molecules"] = viewer_compounds(mol,reagent,track,donor_terms,row)
+            if "afterProtonLoss" in row:
+                name = info["reagentName"]
+                formula = {"CO":"CH₃OH₂⁺","CCO":"C₂H₅OH₂⁺","O":"H₃O⁺","N":"NH₄⁺",
+                           "CN":"CH₃NH₃⁺","CNC":"(CH₃)₂NH₂⁺"}.get(info["reagent"],info["acidFormula"])
+                motion = ProtonTransfer(track,row["teachingPoints"][-1]["frame"],name,formula)
+                row["afterProtonLoss"].update(acceptor=name,acid=formula)
+                row["cameraAtoms"].update({"proton acceptor":motion.acceptor,"transferred proton":motion.h})
+                row["radii"].extend(track.radii[track.offset:].tolist())
+                row["multipleBonds"] += [[i+motion.shift,j+motion.shift,order]
+                                         for i,j,order in row["multipleBonds"] if i>=track.offset]
+                row["textTargets"].append(dict(terms=["proton acceptor",formula,"second molecule of "+name],
+                                               atoms=list(range(len(track.atoms),len(row["radii"])))))
             for i in range(101):
-                atoms, xyz, bonds, partial, contacts, note, *extra = track.frame(i/100)
+                atoms, xyz, bonds, partial, contacts, note, *extra = motion.frame(i/100)
                 row["frames"].append([atoms, xyz.round(3).tolist(), bonds, partial, contacts, note, *extra])
         except (RuntimeError, ValueError, IndexError, StopIteration) as exc:
             row["frames"] = []
@@ -429,6 +476,8 @@ def calculate(data):
         if mechanism != "Automatic":
             row["percent"] = None
         rows.append(row)
+    if any("afterProtonLoss" in row for row in rows):
+        uncertainties.append("Proton loss assumes excess nucleophile acts as the base. The actual acceptor and final protonation depend on the mixture and pH.")
     families = {}
     for row in rows:
         families.setdefault(row["family"], []).append(row)
@@ -463,7 +512,11 @@ def calculate(data):
         context = "Illustrative SN1 pathway requested for an unfavorable carbocation. No percentage is assigned."
     else:
         context = f"Direct {mechanism} candidates, shown without a yield estimate."
+        if mechanism in ("E1","E2"):
+            explanations[mechanism] = explain_mechanism(
+                mechanism, rates, center.IsInRing(), solvent, nuc_strength, nuc_smiles, base, temp)
         if mechanism=="E1" and unsupported_cation:
+            explanations["E1"] = "E1 needs a carbocation. This carbon would form an unstable one, so this pathway is shown only for illustration."
             context += " Ionization at a simple primary site is unfavorable."
         if mechanism == "E1" and strong_base:
             context += " This illustrates E1. With this strong base, E2 is normally favoured if the geometry allows it."

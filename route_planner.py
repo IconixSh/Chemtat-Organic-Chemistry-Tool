@@ -497,6 +497,22 @@ def label_participants(scene,roles=()):
         participant["terms"]=list(dict.fromkeys(terms))
 
 
+def known_method(recipe, saved):
+    """Compare the actual ordered products and reagents, not just the target."""
+    if isinstance(saved,list):
+        for prior in saved[:50]:
+            if isinstance(prior,list) and len(prior)<=12 and any(
+                    prior[i:i+len(recipe)]==recipe for i in range(len(prior)-len(recipe)+1)):
+                return True
+    partners={step["partner"] for step in recipe if step["partner"]}
+    if len(partners)>1 or len(recipe)>6:
+        return False
+    partner=Chem.MolFromSmiles(next(iter(partners))) if partners else None
+    signatures=ranked_routes(recipe[0]["start"],recipe[-1]["end"],partner,
+                             {g["id"] for g in CATALOG},[],len(recipe),signatures_only=True)
+    return tuple((step["end"],step["reagent"]) for step in recipe) in signatures
+
+
 def check_method(data):
     """Grade the submitted operations before looking for a separate continuation."""
     groups = data.get("groups")
@@ -519,8 +535,17 @@ def check_method(data):
     else:
         matches = result["outcomes"][0]["product"] == goal
         result["verdict"] = "match" if matches else "different"
-        result["message"] = ("Your sequence reaches the target in the model. This does not establish yield or experimental feasibility."
-                             if matches else "The predicted final structure differs from the target. Check the steps and any specified stereochemistry.")
+        if matches:
+            # Persist only graph identities and actual modeled conditions, never
+            # user-entered names, outcome indices, computed images or verdicts.
+            recipe = [dict(start=s["reactant"],end=s["product"],group=s["conditionId"],
+                                     partner=s.get("methodPartner"),reagent=s["reagent"])
+                                for s in result["stages"]+result["outcomes"]]
+            result["knownMethod"]=known_method(recipe,data.get("savedMethods"))
+            if not result["knownMethod"]:
+                result["recipe"]=recipe
+        result["message"] = ("Correct. Your method reaches the target." if matches else
+                             "Your method did not reach the target. Check the final product and any specified stereochemistry.")
     if history and result["verdict"] in ("different","unsupported"):
         for i,(product,_) in enumerate(history):
             if product==goal:
@@ -551,6 +576,12 @@ def check_method(data):
 
 
 def plan(data):
+    if data.get("mode")=="method-inputs":
+        start=Chem.MolToSmiles(resolve(data.get("reactant")))
+        goal=Chem.MolToSmiles(resolve(data.get("target")))
+        if start==goal:
+            raise ValueError("The starting material already matches the target.")
+        return dict(start=start,goal=goal)
     if data.get("mode")=="check-method":
         return check_method(data)
     if data.get("mode")=="forward":
@@ -584,7 +615,7 @@ def plan(data):
         if record and (not result["steps"] or len(result["steps"])>1):
             reported=plan(dict(data,mode="single"))
             if reported["steps"]:
-                return dict(reported, alternatives=([result["steps"]] if result["steps"] else [])+result.get("alternatives",[])[:2])
+                return dict(reported, alternatives=([result["steps"]] if result["steps"] else [])+[r for i,r in enumerate(result.get("alternatives",[])) if i<2 or r[0].get("savedMethod")])
         return result
     result=search_route(search_data,goal,start,allow_dmp_fallback=record is None)
     if start==goal or result["steps"] or data.get("reagents") is not None or data.get("libraryReagents") or data.get("libraryReagent"):
@@ -652,7 +683,9 @@ def search_route(data,goal,start=None,allow_dmp_fallback=True,*,prefix=(),budget
             return dict(steps=[step],visited=1)
         raise ValueError("That reagent cannot reproduce this step with the current reaction partners.")
     if data.get("mode")=="routes":
-        return ranked_routes(start,goal,partner,allowed,extra,depth,prefix,budget)
+        saved = data.get("savedMethods", [])
+        unrestricted = "reagents" not in data and not extra
+        return ranked_routes(start,goal,partner,allowed,extra,depth,prefix,budget,saved,unrestricted)
     for tier in sorted({priority(i) for i in allowed}):
         if tier==2 and not allow_dmp_fallback: break
         pool={i for i in allowed if priority(i)<=tier}
@@ -761,7 +794,7 @@ def condition_roles(condition,formula_text):
 
 
 def modeled_step(previous,key,group,rule,inputs,product,name):
-    step=dict(title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
+    step=dict(conditionId=group["id"],title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
                       reagentFormula=formula(inputs[1]) if group["id"] in ("carboxylate-alkylation","acyl-alcohol","acyl-amine") else group["reagentFormula"],
                       inputFormulas=[formula(m) for m in inputs],productFormula=formula(product),
                       preference=["Introductory textbook choice","Specialized condition","Last-resort oxidant"][priority(group["id"])],
@@ -974,6 +1007,7 @@ def forward_products(data):
         step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
         if retained is not None:
             step["_retained"]=survivors
+            step["methodPartner"]=partner_key
         step["selectionReason"]="The inputs match this single-step transformation under the indicated conditions."
         outcomes.append(step)
         if len(outcomes)==12:
@@ -993,7 +1027,60 @@ def substrate_map(product, inputs, current):
     return mapping
 
 
-def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget=MAX_VISITED):
+def replay_methods(saved, start, goal, partner, enabled, depth, retained, excluded, unrestricted):
+    """Replay matching sections through current rules. Browser data is only a hint."""
+    if not isinstance(saved, list):
+        return
+    requested = Chem.MolToSmiles(partner) if partner is not None else None
+    allowed = enabled | ({g["id"] for g,_,_ in STANDALONE} if unrestricted else set())
+    attempts = 0
+    for recipe in saved[:50]:
+        if not isinstance(recipe,list) or not 1<=len(recipe)<=12 or not all(isinstance(s,dict) for s in recipe):
+            continue
+        for i,first in enumerate(recipe):
+            if first.get("start")!=start:
+                continue
+            section = recipe[i:i+depth]
+            if not any(s.get("end")==goal for s in section):
+                continue
+            attempts += 1
+            if attempts>6:
+                return
+            key, atoms, path = start, retained, []
+            seen = set(excluded) | {start}
+            for step in section:
+                group_id, dest, other = step.get("group"),step.get("end"),step.get("partner")
+                if (step.get("start")!=key or not isinstance(group_id,str) or group_id not in allowed
+                        or not isinstance(dest,str) or dest in seen):
+                    break
+                partner_mol = None
+                if other is not None:
+                    if not isinstance(other,str) or len(other)>512 or (requested and requested!=other):
+                        break
+                    partner_mol = Chem.MolFromSmiles(other)
+                    if not partner_mol or partner_mol.GetNumAtoms()>80 or len(Chem.GetMolFrags(partner_mol))!=1:
+                        break
+                current = Chem.MolFromSmiles(key)
+                for product_key,group,rule,inputs,product in possible(current,partner_mol,{group_id},STANDALONE):
+                    if product_key!=dest or rule.get("reagent",group["reagent"])!=step.get("reagent"):
+                        continue
+                    mapping=substrate_map(product,inputs,current)
+                    survivors={a for a,b in mapping.items() if b in atoms}
+                    if survivors:
+                        path.append((key,dest,group,rule,inputs,product,mapping))
+                        atoms=survivors
+                        break
+                else:
+                    break
+                if dest==goal:
+                    yield tuple(path)
+                    break
+                seen.add(dest)
+                key=dest
+
+
+def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget=MAX_VISITED,
+                  saved=(), unrestricted=False, *, signatures_only=False):
     """Bounded best-first search. Cache chemistry per graph, not per path."""
     from heapq import heappop, heappush
     from itertools import count
@@ -1004,15 +1091,24 @@ def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget
     initial=frozenset(prefix[-1][1] if prefix else range(Chem.MolFromSmiles(start).GetNumAtoms()))
     excluded={s for s,_ in prefix}
     heappush(queue, ((0,0,0),next(serial),start,(),initial))
+    def signature(path):
+        return tuple((e[1],e[3].get("reagent",e[2]["reagent"])) for e in path)
+    learned={}
+    for path in replay_methods(saved,start,goal,partner,enabled,depth,initial,excluded,unrestricted):
+        learned.setdefault(signature(path),path)
+        if len(learned)>=3:
+            break
     limited=False
     while queue and len(solutions)<4:
         rank,_,key,path,retained=heappop(queue)
         if key==goal:
-            if prefix:
+            if prefix and not learned:
                 steps=[modeled_step(src,dst,group,rule,inputs,product,DISPLAY.get(dst,dst))
                        for src,dst,group,rule,inputs,product,_ in path]
                 return dict(steps=steps,visited=len(edges))
             solutions.append(path)
+            if prefix:
+                break
             continue
         if rank[0]>=depth:
             continue
@@ -1046,7 +1142,9 @@ def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget
                     cost=(rank[0]+1,rank[1]+(tier==2),rank[2]+(tier==1))
                     heappush(queue,(cost,next(serial),dest,path+(edge,),survivors))
                     break
-    if not solutions:
+    if not solutions and not learned:
+        if signatures_only:
+            return set()
         return dict(steps=[],visited=len(edges),message="No matching route found within the search limit. Try a different step limit or reagent selection.")
     # Also offer complete reagent sequences, including different conditions at
     # multiple steps. Prefer distinct intermediates over single swaps on ties.
@@ -1068,6 +1166,10 @@ def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget
     distinct=[item for item in candidates if not item[1]]
     swaps=[item for item in candidates if item[1]]
     chosen=distinct+sorted(swaps,key=order_route)[:4-len(distinct)]
+    existing={signature(path) for path,_ in chosen}
+    if signatures_only:
+        return existing
+    chosen.extend((path,False) for key,path in learned.items() if key not in existing)
     for path,_ in sorted(chosen,key=order_route):
         steps=[]
         for edge in path:
@@ -1078,7 +1180,11 @@ def ranked_routes(start, goal, partner, enabled, extra, depth, prefix=(), budget
                 step["selectionReason"]="Routes are ranked by step count, then by preference for common textbook reagents."
                 rendered[id(edge)]=step
             steps.append(rendered[id(edge)])
+        if signature(path) in learned:
+            steps[0]=dict(steps[0],savedMethod=True)
         routes.append(steps)
+        if prefix:
+            break
     return dict(steps=routes[0], alternatives=routes[1:], visited=len(edges), limited=limited)
 
 

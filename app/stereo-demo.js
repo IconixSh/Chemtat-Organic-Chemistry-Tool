@@ -54,7 +54,6 @@ export default function StereoDemo() {
   useEffect(()=>scene.current.focus(close),[close]);
   useEffect(()=>scene.current.play(playing),[playing]);
   const intensity=100*transmissionAmplitude(angle,rotation)**2;
-  const extinction=Number((rotation+(rotation>0?-90:90)).toFixed(2));
   return <section className="opticsLab" aria-label="Menthol and neomenthol polarimetry demo">
     <div className="opticsStage">
       <h2>{sample.name} in polarized light</h2>
@@ -96,8 +95,7 @@ export default function StereoDemo() {
       </fieldset>
       <label htmlFor="analyzerAngle">Analyzer angle <output>{signedAngle(angle)}</output></label>
       <input id="analyzerAngle" type="range" min="-90" max="90" step=".05" value={angle} onChange={e=>setAngle(Number(e.target.value))}/>
-      <div className="opticsActions"><button onClick={()=>setAngle(rotation)}>Align for maximum</button>
-        <button onClick={()=>setAngle(extinction)}>Cross for extinction</button></div>
+      <div className="opticsActions"><button onClick={()=>setAngle(rotation)}>Align for maximum</button></div>
       <div className="opticsReading"><span>Relative screen intensity</span><output>{Number(intensity.toFixed(2))}%</output></div>
       <details><summary>How would you measure optical rotation?</summary>
         <p>Find the darkest screen with a solvent blank. Insert the sample and turn the analyzer to find extinction again. The change in angle gives the sample’s rotation relative to the blank.</p>

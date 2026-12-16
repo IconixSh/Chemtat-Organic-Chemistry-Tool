@@ -100,6 +100,59 @@ class RouteOptions(unittest.TestCase):
         self.assertEqual(result["verdict"],"match")
         self.assertEqual(len(result["stages"]),2)
 
+    def test_learned_route_can_add_a_missing_reagent_sequence(self):
+        recipe=check([["ethanolic-naoh"],["acid-hydration"]])["recipe"]
+        learned=routes("bromoethane","ethanol",savedMethods=[recipe,recipe])
+        self.assertEqual(len(learned[0]),1)
+        path,=[p for p in learned if p[0].get("savedMethod")]
+        self.assertEqual([s["conditionId"] for s in path],["ethanolic-naoh","acid-hydration"])
+        self.assertTrue(all(s["animation"] for s in path))
+        suffix=routes("C=C","CCO",savedMethods=[recipe])
+        self.assertTrue(any(p[0].get("savedMethod") for p in suffix))
+        self.assertFalse(any(p[0].get("savedMethod") for p in routes(depth=1,savedMethods=[recipe])))
+        self.assertEqual(routes(reagents=["ethanolic-base"],savedMethods=[recipe]),[[]])
+
+    def test_only_complete_matches_are_learned_and_steps_are_rechecked(self):
+        for result in [check([["ethanolic-base"]]),check([["hydroxide"],[]]),
+                       check([["ethanolic-base"]],"CCC(Br)C","C=CCC")]:
+            self.assertNotIn("recipe",result)
+        correct=check([["hydroxide"]])
+        self.assertTrue(correct["knownMethod"])
+        self.assertNotIn("recipe",correct)
+        recipe=[dict(start="CCBr",end="CCO",group="hydroxide",partner=None,reagent="Aqueous sodium hydroxide")]
+        invalid=[dict(recipe[0],group="ethanolic-base")]
+        for method in [invalid,[{}],None]:
+            self.assertFalse(any(p[0].get("savedMethod") for p in routes(savedMethods=[method])))
+        self.assertEqual(len(routes(savedMethods=[recipe])),len(routes()))
+
+    def test_learned_partner_and_standalone_steps(self):
+        recipe=check([["ethanolic-naoh"],["acid-hydration"],["esterification"]],target="CCOC(C)=O",
+                     partners=["","","ethanoic acid"])["recipe"]
+        self.assertTrue(any(p and p[0].get("savedMethod") for p in
+                            routes(target="CCOC(C)=O",savedMethods=[recipe])))
+        self.assertFalse(any(p and p[0].get("savedMethod") for p in
+                             routes(target="CCOC(C)=O",partner="propanoic acid",savedMethods=[recipe])))
+        groups=[["component:Mg","component:(C₂H₅)₂O"],["component:CH₃CHO"],["component:H₂O"]]
+        recipe=check(groups,"bromobenzene","CC(O)c1ccccc1")["recipe"]
+        self.assertTrue(any(p and p[0].get("savedMethod") for p in
+                            routes("bromobenzene","CC(O)c1ccccc1",savedMethods=[recipe])))
+
+    def test_direct_method_and_duplicate_detection(self):
+        self.assertEqual(plan(dict(mode="method-inputs",reactant="bromoethane",target="ethanol")),
+                         dict(start="CCBr",goal="CCO"))
+        with self.assertRaises(ValueError):
+            plan(dict(mode="method-inputs",reactant="ethanol",target="CCO"))
+        for groups in [[["component:NaOH"]],[["ethanolic-base"],["acid-hydration"]]]:
+            correct=check(groups)
+            self.assertTrue(correct["knownMethod"])
+            self.assertNotIn("recipe",correct)
+        groups=[["ethanolic-naoh"],["acid-hydration"]]
+        first=check(groups)
+        self.assertFalse(first["knownMethod"])
+        repeat=check(groups,savedMethods=[first["recipe"]])
+        self.assertTrue(repeat["knownMethod"])
+        self.assertNotIn("recipe",repeat)
+
     def test_bounds(self):
         for groups in [[],[[]],[["hydroxide"]]*13,[[{}]]]:
             with self.assertRaises(ValueError):

@@ -3,7 +3,7 @@ import {createContext,useContext,useEffect,useId,useSyncExternalStore} from "rea
 
 const cache=new Map(), pending=new Map(), queue=[];
 const listeners=new Set(),retryAfter=new Map();
-const storageKey="chemtat.names.v1";
+const storageKey="chemtat.names.v2";
 if(typeof window!=="undefined"){
   try{
     for(const [s,name] of JSON.parse(sessionStorage.getItem(storageKey)??"[]").slice(-512)){

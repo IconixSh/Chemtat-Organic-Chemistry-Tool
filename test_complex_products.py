@@ -20,6 +20,39 @@ def canonical(*structures):
 
 
 class ComplexProducts(unittest.TestCase):
+    def test_oxonium_and_product_after_proton_loss(self):
+        for donor,adduct,final in [("Methanol","CC[OH+]C","CCOC"),("Water","CC[OH2+]","CCO")]:
+            row=run("CCBr",donor,reaction="SN2")["rows"][0]
+            self.assertEqual(row["smiles"],Chem.CanonSmiles(adduct))
+            self.assertEqual(row["afterProtonLoss"]["smiles"],final)
+            self.assertNotEqual(row["image"],row["afterProtonLoss"]["image"])
+        self.assertNotIn("afterProtonLoss",run("CCBr",reaction="SN2")["rows"][0])
+
+    def test_proton_transfer_frames(self):
+        for substrate, reagent, family, product in [
+            ("CCBr","Methanol","SN2","CCOC"), ("CCBr","Ammonia","SN2","CCN"),
+            ("CCBr","Methylamine","SN2","CCNC"), ("CCBr","Dimethylamine","SN2","CCN(C)C"),
+            ("CC(C)(C)Br","Water","SN1","CC(C)(C)O"), ("CCBr","CS","SN2","CCSC")]:
+            with self.subTest(reagent=reagent):
+                row=run(substrate,reagent,reaction=family)["rows"][0]
+                self.assertEqual(row["afterProtonLoss"]["smiles"],Chem.CanonSmiles(product))
+                sites=row["cameraAtoms"]
+                d,h,a=(sites[k] for k in ("nucleophile","transferred proton","proton acceptor"))
+                frames=row["frames"]
+                self.assertEqual(len(frames),101)
+                for labels,coords,*_ in frames:
+                    self.assertEqual(len(labels),len(row["radii"]))
+                    self.assertEqual(len(coords),len(labels))
+                    self.assertEqual(sum(s.count("+")-s.count("-") for s in labels),0)
+                self.assertTrue(frames[75][0][d].endswith("+"))
+                self.assertEqual({frozenset(pair[:2]) for pair in frames[86][3]},
+                                 {frozenset((d,h)),frozenset((a,h))})
+                labels,_,bonds,*_=frames[-1]
+                self.assertEqual(labels[h],"H")
+                self.assertEqual(labels[a],labels[d]+"+")
+                self.assertEqual([set(pair) for pair in bonds if h in pair],[{a,h}])
+                self.assertIn({d,sites["target"]},[set(pair) for pair in bonds])
+
     def test_structural_rates_and_ring_expansion(self):
         from chemistry import best_leaving_group,substitution_rates
         def rate(s):

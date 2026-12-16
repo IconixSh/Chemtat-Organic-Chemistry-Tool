@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bondFrame,chargeSigns,pairKey,reactionBonds} from "./app/reaction-bonds.mjs";
+import {hoveredCompound,bondFrame,chargeSigns,pairKey,reactionBonds} from "./app/reaction-bonds.mjs";
 
 test("charge signs follow the reacting atoms and distinguish partial bonds",()=>{
   const sites={"leaving group":1,nucleophile:2};
@@ -11,6 +11,34 @@ test("charge signs follow the reacting atoms and distinguish partial bonds",()=>
   assert.deepEqual(signs(["C+","Br-","O-"]),["+","−","−"]);
   assert.deepEqual(signs(["C","Br-","O"]),["","−",""]);
   assert.deepEqual(signs(["C","Br-","N+"]),["","−","+"]);
+});
+
+test("a proton transfer moves the positive charge to the acceptor",()=>{
+  const sites={nucleophile:0,"proton acceptor":2};
+  const initial=["O","H","O"];
+  const signs=(labels,partial=[])=>chargeSigns([labels,[],[],partial],sites,initial);
+  assert.deepEqual(signs(["O+","H","O"]),["+","",""]);
+  assert.deepEqual(signs(["O+","H","O"],[[0,1,.5],[2,1,.5]]),["δ+","","δ+"]);
+  assert.deepEqual(signs(["O","H","O+"]),["","","+"]);
+});
+
+test("hover names follow the departing ion and transferred proton",()=>{
+  const row={
+    molecules:{offset:2,acceptorOffset:4,departing:[1],substrate:"CBr",reagent:"O",acid:"[OH3+]"},
+    cameraAtoms:{"reaction center":0,"leaving group":1,target:0,nucleophile:2,
+      "transferred proton":3,"proton acceptor":4},
+    smiles:"C[OH2+]",afterProtonLoss:{smiles:"CO"},
+    frames:[
+      [["C","Br","O","H","O"],[],[[0,1],[2,3]],[]],
+      [["C","Br-","O+","H","O"],[],[[0,2],[2,3]],[]],
+      [["C","Br-","O","H","O+"],[],[[0,2],[4,3]],[]]
+    ]
+  };
+  assert.equal(hoveredCompound(row,0,1).structure,"CBr");
+  assert.equal(hoveredCompound(row,1,1).name,"Bromide ion");
+  assert.equal(hoveredCompound(row,1,2).structure,row.smiles);
+  assert.equal(hoveredCompound(row,2,2).structure,"CO");
+  assert.equal(hoveredCompound(row,2,3).structure,"[OH3+]");
 });
 
 test("trajectory pairs retain their identity as sigma and pi overlaps change",()=>{

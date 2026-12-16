@@ -11,6 +11,8 @@ const icons={
   reaction:"M3 12h7l7-7m-5 0h5v5m-7 2 7 7m-5 0h5v-5",
   search:"M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
   open:"M5 19 19 5M6 5h13v13",
+  contacts:"M9 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M23 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 5v2m0 4v2m0 4v2",
+  help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3v.1",
   orbit:"M2 12a10 5 0 1 0 20 0 10 5 0 1 0-20 0M12 2a5 10 0 1 0 0 20 5 10 0 1 0 0-20",
   reset:"M3 4v6h6M3 10a9 9 0 1 1 2 8",
   plus:"M10 5v10M5 10h10M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
@@ -53,7 +55,7 @@ export function ViewerTools({children,className="studioRail",horizontal=false}){
 
 // Keep the toolbar outside the SVG so picking and dragging still use the
 // model's own coordinate system, including when the view is magnified.
-export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=true,horizontalTools=false}){
+export function ModelBoard({children,onReset,zoom,setZoom,extraTools,viewerTools,allowPan=true,horizontalTools=false}){
   const [pan,setPan]=useState(false);
   const [grid,showGrid]=useState(true);
   const [labels,showLabels]=useState(true);
@@ -84,7 +86,7 @@ export function ModelBoard({children,onReset,zoom,setZoom,extraTools,allowPan=tr
       {allowPan && <Tool name="pan" label="Pan view" active={pan} onClick={()=>setPan(v=>!v)}/>}
       <Tool name="grid" label="Graph paper" active={grid} onClick={()=>showGrid(!grid)}/>
       <Tool name="labels" label="Atom symbols" active={labels} onClick={()=>showLabels(!labels)}/>
-      {extraTools}
+      {extraTools}{viewerTools}
     </ViewerTools>
     <div ref={paper} className="modelPaper" data-pan={allowPan && pan} style={{"--magnification":zoom==null?value:1}}><PanMode.Provider value={allowPan && pan}>{children}</PanMode.Provider></div>
   </div>;
