@@ -58,6 +58,8 @@ def leaving_groups(model, group):
         for i in fragment:
             end[i]=(np.array(start[i])+shift).round(3).tolist()
         model["after"].extend([a,b,n] for a,b,n in bonds if a in fragment and b in fragment)
+        if name in ("Bromide","Chloride","Iodide","Fluoride","Carboxylate","Acetate"):
+            model.setdefault("chargesAfter",{})[root]=-1
         detail=f"{name} leaves as the {symbols[anchor]}–{symbols[root]} bond breaks."
         if name=="Water after protonation":
             # Add the acid-supplied proton at the water endpoint (H–O–H ~104.5°).
@@ -183,6 +185,7 @@ def added_reagent(model,group,geometry):
                 ("Protonation","The alkene takes H from the hydrogen halide. The H–halogen bond breaks as the C–H bond forms, giving a carbocation."),
                 ("Halide capture","The halide donates a lone pair to the positively charged carbon and forms the carbon–halogen bond.")])
             planar_intermediate(stages[0]["model"],stages[1]["model"],gained[x])
+            intermediate_charges(stages[0],stages[1],{x:-1,gained[x]:1})
             stages[1]["model"]["annotations"]=[dict(atom=x,label=halogen+"⁻ · nucleophile",kind="reagent")]
             return stages
     elif group=="acid-hydration" and sorted(symbols[i] for i in new)==["H","H","O"]:
@@ -230,6 +233,8 @@ def added_reagent(model,group,geometry):
             dict(label="Attacking water",structure="O",atoms=water)])
         model["annotations"]=[dict(atom=acid[0],label="Acid / water",kind="reagent"),
                               dict(atom=oxygen,label="Attacking water",kind="reagent")]
+        model["chargesBefore"]={acid[0]:1}
+        model["chargesAfter"]={acid[0]:1}
         stages=transfer_stages(model,water,[],[
             ("Protonation","Hydronium donates a proton to the alkene. A carbocation develops on the more substituted carbon."),
             ("Water capture","A water oxygen donates a lone pair to the carbocation, forming the C–O bond of the protonated alcohol.")])
@@ -240,6 +245,8 @@ def added_reagent(model,group,geometry):
         # Carry the same oxygen-bound proton through the shared intermediate.
         release["model"]["start"][extra]=capture["model"]["end"][extra]
         planar_intermediate(stages[0]["model"],capture["model"],gained[oxygen])
+        intermediate_charges(stages[0],capture,{gained[oxygen]:1})
+        intermediate_charges(capture,release,{oxygen:1})
         return [stages[0],capture,release]
     elif group in ("borohydride","ethyl-grignard","carbonyl-addition","phenyl-addition","formaldehyde-addition") and all(symbols[i]=="H" and i in gained for i in new):
         by_element={symbols[gained[i]]:i for i in new}
@@ -277,7 +284,8 @@ def added_reagent(model,group,geometry):
             return ids
         if group=="borohydride":
             if "C" not in by_element:return
-            hydrogen_donor("[BH4-]",by_element["C"],"Borohydride")
+            donor=hydrogen_donor("[BH4-]",by_element["C"],"Borohydride")
+            model.setdefault("chargesBefore",{})[donor[0]]=-1
             addition=("Hydride addition","Borohydride supplies a hydrogen to the carbonyl carbon. The C=O π bond opens to give an alkoxide. Boron-containing byproducts are omitted.")
         else:
             addition=("Carbon–carbon bond formation","The carbon bonded to magnesium attacks the carbonyl carbon. A new C–C bond forms and the carbonyl π bond opens. Coordination of the alkoxide to magnesium is implicit.")
@@ -286,12 +294,19 @@ def added_reagent(model,group,geometry):
             ("Protonation","During aqueous workup the alkoxide oxygen takes a proton from water, forming the alcohol O–H bond. The remaining workup species are omitted.")])
         # A Grignard reagent would be quenched by water. Introduce it only at workup.
         first=stages[0]["model"]
+        intermediate_charges(*stages,{**model.get("chargesAfter",{}),gained[by_element["O"]]:-1})
         for phase in ("start","end"):
             first[phase]=[None if i in water else p for i,p in enumerate(first[phase])]
         for phase in ("before","after"):
             first[phase]=[edge for edge in first[phase] if not set(edge[:2]).intersection(water)]
         first["annotations"]=[a for a in first["annotations"] if a["atom"] not in water]
         return stages
+
+
+def intermediate_charges(first,second,charges):
+    """Both sides of a stage boundary show the same charged intermediate."""
+    first["model"]["chargesAfter"]=charges
+    second["model"]["chargesBefore"]=charges
 
 
 def planar_intermediate(first,second,carbon):

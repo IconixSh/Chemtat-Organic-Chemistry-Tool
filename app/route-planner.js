@@ -9,7 +9,7 @@ import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
 import ChemicalLibrary,{SearchLanding} from "./chemical-library";
 import {elementColor} from "./element-colors";
-import RouteAtoms,{MoleculeStrip,stageCompounds} from "./route-atoms";
+import RouteAtoms,{MoleculeStrip,stageCompounds,routeCharge} from "./route-atoms";
 import {Glyph,StudioRail,Tool} from "./studio";
 import {ChemicalLink,chemicalText,sceneReferences} from "./chemical-references";
 
@@ -142,6 +142,7 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
     <strong>{linked(stage?.reagent??step.reagent)}</strong>
     {reaction.motionWarning && <p role="status">{reaction.motionWarning}</p>}
     {frame && <p className="routeMotionNote">{linked(frame.note)}</p>}
+    {frame?.partialCharges && Object.keys(frame.partialCharges).length>0 && <small>δ+ and δ− indicate partial charges as bonds change.</small>}
     {(!frame || stage.action) && <p>{linked(stage?.action??model.action??step.rationale)}</p>}
     {selected && <p className="highlightStatus" role="status">{selected.caption??("Highlighted · "+selected.term)}</p>}
     {sequence && <details className="reagentReason" id={reasonId} open={reason===reaction}>
@@ -198,7 +199,8 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
       })}
       {pts.map(([x,y],i)=><g key={i} opacity={!start[i]?(end[i]?f:0):!end[i]?1-f:1}>
         {selected?.atoms.includes(i) && <circle cx={x} cy={y} r="11" fill="none" stroke="#6749a9" strokeWidth="2.5"/>}
-        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{frame?.labels[i]??symbols[i]}</text></g>)}
+        <circle cx={x} cy={y} r="8" fill={elementColor(symbols[i])}/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill={symbols[i]==="H"?"var(--ink)":"white"}>{symbols[i]}</text>
+        <text x={x} y={y-9} textAnchor="middle" className="chargeSign">{routeCharge(model,i,f)}</text></g>)}
       {model.annotations?.map(n=> (start[n.atom] || end[n.atom]) && <text key={n.atom} x={pts[n.atom][0]+8} y={pts[n.atom][1]-10} className="transferLabel">{n.label}</text>)}
     </svg>}
     <div className="timeline">
@@ -738,6 +740,13 @@ function MethodEditor({form,start,goal,fromRoutes,onBack}){
   const firstStep=guided?Math.min(keep,displayed.length-1):0;
   const titles={match:"Correct! Your method reaches the target.",different:"Your method did not reach the target",unsupported:"Your method could not be completed",choose:"Choose a product"};
   const failed=result && ["different","unsupported"].includes(result.verdict);
+  const correction=result?.correction;
+  function applyCorrection(){
+    const {index,additions}=correction;
+    update(index,{conditions:[...groups[index].conditions,...additions]});
+    edit(index);
+    setResult(null);
+  }
   return <>
     <ResultHeader title={result?titles[result.verdict]:"Check your method"} action={fromRoutes?"Back to routes":"Back to conversion"} onEdit={onBack}>
       {keep && <>
@@ -775,7 +784,10 @@ function MethodEditor({form,start,goal,fromRoutes,onBack}){
       </fieldset>
     </form>:<>
       {!result.knownMethod && <div className="methodFeedback" data-verdict={result.verdict} role="status">
-        {failed && <strong>{result.verdict==="different"?"Wrong product.":result.message.split(" This does not rule out")[0]} </strong>}
+        {correction?<div className="methodCorrection">
+          <div><strong>{correction.title}</strong><p>{correction.why}</p></div>
+          <button type="button" onClick={applyCorrection}>Add to step {correction.index+1}</button>
+        </div>:failed && <strong>{result.verdict==="different"?"Wrong product.":result.message.split(" This does not rule out")[0]} </strong>}
         {result.verdict==="choose" && result.message}
         {result.hint} Target <b><MoleculeName structure={goal}/></b>
         {result.memory && <div className="methodMemory">

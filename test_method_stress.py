@@ -39,6 +39,35 @@ def cases():
 
 
 class MethodStress(unittest.TestCase):
+    def test_missing_conditions_recheck_before_accepting(self):
+        for start,target,sequence,step,missing,reason in [
+            ("C=C","CC","H₂",0,["Ni"],"surface"),
+            ("C=C","CC","Ni",0,["H₂"],"supplies"),
+            ("C#C","CC","H₂",0,["Pd–C"],"surface"),
+            ("c1ccccc1","Brc1ccccc1","Br₂",0,["FeBr₃"],"polarises"),
+            ("CC(=O)N","CC(=O)O","H₃O⁺",0,["Δ"],"energy"),
+            ("CCO","CC(=O)O","K₂Cr₂O₇",0,["H⁺","reflux"],"aldehyde"),
+            ("CCO","CC(=O)O","K₂Cr₂O₇ H₂SO₄",0,["reflux"],"aldehyde"),
+            ("CCBr","C=C","NaOH",0,["C₂H₅OH"],"hydrogen"),
+            ("CCBr","CC(=O)O","NaOH C₂H₅OH;H₂O;K₂Cr₂O₇ H₂SO₄ reflux",1,["H₃O⁺"],"double bond"),
+        ]:
+            with self.subTest(start=start,sequence=sequence):
+                groups=[["component:"+f for f in s.split()] for s in sequence.split(";")]
+                result=check(groups,start,target)
+                self.assertIn(result["verdict"],("unsupported","different"))
+                self.assertNotIn("recipe",result)
+                correction=result["correction"]
+                self.assertEqual(correction["index"],step)
+                self.assertEqual(correction["additions"],["component:"+f for f in missing])
+                self.assertIn(reason,correction["why"])
+                groups[step].extend(correction["additions"])
+                self.assertEqual(check(groups,start,target)["verdict"],"match")
+
+    def test_no_spurious_correction(self):
+        for start,target,group in [("C=C","CCO",["H₂"]),("C=C","CC",["H₂","Mg"]),
+                                   ("C=C","CC",["H₂","Ni"]),("CC","CCO",["H₂O"])]:
+            self.assertNotIn("correction",check([["component:"+f for f in group]],start,target))
+
     def test_partner_is_not_a_complete_condition(self):
         for start,target,partner in [
             ("C=C","CCO","water"),("C=C","CC","hydrogen"),("C=C","CC","nickel"),

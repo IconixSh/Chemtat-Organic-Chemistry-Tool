@@ -6,6 +6,20 @@ import {CanvasNote} from "./canvas-note";
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 
+// Mechanism frames carry explicit signs. Schematic stages only have
+// endpoint formal charges, so switch them with the dominant bond state.
+export function routeCharge(model,i,f){
+  const frame=model.motion?.[Math.round(f*100)];
+  if(frame){
+    if(frame.partialCharges?.[i])return frame.partialCharges[i];
+    const signs=frame.labels[i].slice(model.symbols[i].length);
+    if(!signs)return "";
+    return (signs.length>1?signs.length:"")+(signs[0]==="-"?"−":"+");
+  }
+  const q=(f<.5?model.chargesBefore:model.chargesAfter)?.[i];
+  return q?(Math.abs(q)>1?Math.abs(q):"")+(q<0?"−":"+"):"";
+}
+
 export function stageCompounds(model){
   const inputs=new Map();
   for(const p of model.participants??[]){
@@ -153,14 +167,20 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
       if(pointer)hover(hitAtom(pointer));
       const w=container.clientWidth,h=container.clientHeight;
       projected.current=projectTags(atoms,camera,tags,w,h);
+      tags.forEach((tag,i)=>{
+        const p=projected.current[i];
+        if(p && tag.dataset.charge)tag.style.setProperty("--charge-offset",Math.max(10,p.r*.8)+"px");
+      });
       refreshNote.current?.();
     };
     update.current=f=>{
       const frame=model.motion?.[Math.round(f*100)];
       atoms.forEach((atom,i)=>{
+        const sign=routeCharge(model,i,f);
+        if(sign)tags[i].dataset.charge=sign;
+        else delete tags[i].dataset.charge;
         if(frame){
           atom.position.fromArray(frame.xyz[i]);
-          tags[i].textContent=frame.labels[i];
           return;
         }
         const a=model.start[i],b=model.end[i];

@@ -47,6 +47,8 @@ def aryl_proton_transfer(model,phase):
     side/=np.linalg.norm(side)
     origin=np.array(points[h])+direction*1.85
     oxygen=len(symbols)
+    if phase!=1:
+        model["chargesBefore"][oxygen]=1 if phase==2 else -1
     atoms=[oxygen]
     symbols.append("O")
     start.append(origin.tolist())

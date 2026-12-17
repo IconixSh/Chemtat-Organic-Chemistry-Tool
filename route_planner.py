@@ -229,6 +229,9 @@ def schematic(inputs, product, product_order=None):
         product_order.extend(ids[i] for i in range(product.GetNumAtoms()))
     def points(values): return [None if p is None else p.round(3).tolist() for p in values]
     return dict(participants=[dict(structure=Chem.MolToSmiles(Chem.RemoveHs(m)),atoms=[sources[slot,i] for i in range(m.GetNumAtoms())]) for slot,m in enumerate(inputs)],
+                chargesBefore={sources[slot,a.GetIdx()]:a.GetFormalCharge() for slot,m in enumerate(inputs)
+                               for a in m.GetAtoms() if a.GetFormalCharge()},
+                chargesAfter={ids[a.GetIdx()]:a.GetFormalCharge() for a in product.GetAtoms() if a.GetFormalCharge()},
                 productAtoms=list(ids.values()),productStructure=Chem.MolToSmiles(Chem.RemoveHs(product)),
                 spatial=bool(spatial),symbols=symbols,start=points(start),end=points(end),before=before,after=after,
                 reagentAtoms=[idx for (slot,_),idx in sources.items() if slot>0])
@@ -372,6 +375,10 @@ def context_molecule(model,name,smiles,catalyst=False):
     xyz[:,0]+=min(p[0] for p in model["start"]+model["end"] if p)-3-xyz[:,0].max()
     offset=len(model["symbols"])
     model["symbols"].extend(symbols)
+    for atom in Chem.MolFromSmiles(smiles).GetAtoms():
+        if atom.GetFormalCharge():
+            for phase in ("chargesBefore","chargesAfter"):
+                model.setdefault(phase,{})[offset+atom.GetIdx()]=atom.GetFormalCharge()
     for phase in ("start","end"): model[phase].extend(xyz.round(3).tolist())
     for phase in ("before","after"): model[phase].extend([[a+offset,b+offset,n] for a,b,n in bonds])
     model.setdefault("participants",[]).append(dict(label=name,structure=smiles,atoms=list(range(offset,offset+len(symbols)))))
@@ -564,6 +571,13 @@ def check_method(data):
                 result["recipe"]=recipe
         result["message"] = ("Correct. Your method reaches the target." if matches else
                              "Your method did not reach the target. Check the final product and any specified stereochemistry.")
+    if result["verdict"] in ("different","unsupported") and not any(p==goal for p,_ in history):
+        index=min(len(history),len(groups)-1)
+        correction=missing_conditions(data,groups,index,goal)
+        if correction:
+            result["correction"]=correction
+            result["message"]=correction["title"]+" "+correction["why"]
+            return result
     if history and result["verdict"] in ("different","unsupported"):
         for i,(product,_) in enumerate(history):
             if product==goal:
@@ -908,7 +922,7 @@ def simultaneous_sets():
     return sets
 
 
-def grouped_forward(data,groups,history=None):
+def grouped_forward(data,groups,history=None,*,probe=False):
     if not isinstance(groups,list) or not groups or any(not isinstance(group,list) for group in groups):
         raise ValueError("Provide an ordered list of reagent groups.")
     stages=[]
@@ -927,7 +941,7 @@ def grouped_forward(data,groups,history=None):
             raise ValueError(f"Choose a reagent for step {index+1}.")
         try:
             result=apply_conditions(dict(reactant=start,partner=partner,conditions=conditions,
-                                         application="together",retained=retained))
+                                         application="together",retained=retained,_probe=probe))
         except ValueError as exc:
             raise ValueError(f"Step {index+1}: {exc}") from exc
         outcomes=result["outcomes"]
@@ -1010,6 +1024,94 @@ def reagent_roles(selected):
     return roles,partner
 
 
+def condition_parts(conditions,sets):
+    selected=set()
+    for condition in conditions:
+        if condition.startswith("component:") and condition[10:] in COMPONENTS:
+            selected.add(condition[10:])
+        elif condition in sets:
+            selected.update(sets[condition])
+        else:
+            return None
+    return selected
+
+
+def missing_conditions(data,groups,index,goal):
+    """Try additions only. Never silently replace a reagent or accept a proposed fix."""
+    sets=simultaneous_sets()
+    selected=condition_parts(groups[index],sets)
+    if selected is None:
+        return
+    partners=data.get("partners",[])
+    partner=partners[index] if index<len(partners) else (data.get("partner","") if not index else "")
+    if partner:
+        keys=REAGENT_NAMES.get(partner.strip().casefold(),{partner.strip()})
+        if len(keys)==1:
+            token=PARTNER_COMPONENTS.get(next(iter(keys)))
+            if token:
+                selected.add(token)
+    if not selected:
+        return
+
+    # Include equivalent ways of entering the same aqueous conditions.
+    mixtures=[*sets.values(),{"H₃O⁺","Δ"},{"H₂SO₄","H₂O","Δ"},{"HCl","H₂O","Δ"},
+              {"H₂O","H⁺"},{"H₂SO₄","K₂Cr₂O₇"},{"H₂SO₄","K₂Cr₂O₇","reflux"},
+              {"H₃O⁺","K₂Cr₂O₇","reflux"},{"C₂H₅OH","H⁺"},{"C₂H₅OH","H₂SO₄"},
+              {"CH₃OH","H₂SO₄"},{"KOH","H₂O"},{"NaOH","H₂O"}]
+    candidates={}
+    for parts in mixtures:
+        if selected < parts:
+            missing=tuple(sorted(parts-selected))
+            if len(missing)<=2 and len(groups[index])+len(missing)<=12:
+                candidates[missing]=parts
+    for missing in sorted(candidates,key=len):
+        additions=["component:"+token for token in missing]
+        trial=groups.copy()
+        trial[index]=groups[index]+additions
+        try:
+            checked=grouped_forward(data,trial,probe=True)
+        except ValueError:
+            continue
+        if len(checked["outcomes"])!=1 or checked["outcomes"][0]["product"]!=goal:
+            continue
+        step=(checked["stages"]+checked["outcomes"])[index]
+        why=condition_reason(missing,candidates[missing],step)
+        labels=[COMPONENTS[t][0]+(" ("+t+")" if t!="reflux" else "") for t in missing]
+        return dict(index=index,additions=additions,title=f"Step {index+1} · Try adding "+" and ".join(labels)+".",why=why)
+
+
+def condition_reason(missing,parts,step):
+    reasons={
+        "Ni":"Nickel splits hydrogen molecules on its surface so hydrogen can add across the double bond.",
+        "Pd–C":"Palladium activates hydrogen on its surface so it can add across the multiple bond.",
+        "H₂":"The metal is a catalyst. Hydrogen supplies the atoms that add across the multiple bond.",
+        "FeBr₃":"Iron(III) bromide polarises Br₂ so the aromatic ring can attack the bromine.",
+        "FeCl₃":"Iron(III) chloride polarises Cl₂ so the aromatic ring can attack the chlorine.",
+        "AlCl₃":"Aluminium chloride helps create the electron-poor species that the aromatic ring attacks.",
+        "Δ":"Heating gives more molecules enough energy to react at a useful rate.",
+        "reflux":"Reflux condenses the volatile aldehyde and returns it to the flask so excess oxidant can convert it to the acid.",
+        "hν":"Light splits the halogen molecules into radicals that start the chain reaction.",
+        "C₂H₅OH":"In ethanol, hydroxide favours removal of a neighbouring hydrogen to form an alkene. In water, substitution can compete.",
+        "K₂Cr₂O₇":"Dichromate is the oxidising agent. Acid alone cannot carry out this oxidation.",
+    }
+    if "K₂Cr₂O₇" in parts:
+        reasons["H⁺"]=reasons["H₂SO₄"]="Dichromate needs an acidic solution to act as a strong oxidising agent."
+    if step["conditionId"]=="acid-hydration":
+        reasons["H₃O⁺"]=reasons["H₂SO₄"]=reasons["H⁺"]="Dilute acid supplies H⁺ to start addition across the double bond. Water then attacks to form the alcohol."
+        reasons["H₂O"]="Water attacks the intermediate to form the alcohol. Sulfuric acid alone does not specify aqueous hydration."
+    if step["conditionId"]=="esterification":
+        reasons["H⁺"]=reasons["H₂SO₄"]="Acid protonates the carbonyl oxygen, making the carbonyl carbon easier for the alcohol to attack."
+    if step["conditionId"] in {"nitrile-hydrolysis","aryl-nitrile-hydrolysis","cyanoacid-hydrolysis"}:
+        reasons["H₃O⁺"]=reasons["H⁺"]=reasons["H₂SO₄"]="Acid protonates the nitrile nitrogen so water can attack the carbon more easily. Heat the mixture under reflux to complete hydrolysis to the acid."
+    if step["conditionId"] in {"amide-hydrolysis","acid-ester-hydrolysis","nitrile-hydrolysis"}:
+        reasons["H₂O"]="Water supplies the hydroxyl group that replaces the leaving group during hydrolysis."
+    explanation=step.get("rationale") or step["title"]+"."
+    lines=[reasons.get(t,explanation) for t in missing]
+    if "Δ" in missing:
+        lines.append(explanation)
+    return " ".join(dict.fromkeys(lines))
+
+
 def apply_conditions(data):
     conditions=data["conditions"]
     if not isinstance(conditions,list) or any(not isinstance(c,str) for c in conditions):
@@ -1021,14 +1123,9 @@ def apply_conditions(data):
     if data.get("application")!="together":
         raise ValueError("Choose together or in sequence.")
     sets=simultaneous_sets()
-    selected=set()
-    for condition in conditions:
-        if condition.startswith("component:") and condition[10:] in COMPONENTS:
-            selected.add(condition[10:])
-        elif condition in sets:
-            selected.update(sets[condition])
-        else:
-            return dict(outcomes=[],message="This selection has no modeled simultaneous condition. For separate operations, choose the sequence option.")
+    selected=condition_parts(conditions,sets)
+    if selected is None:
+        return dict(outcomes=[],message="This selection has no modeled simultaneous condition. For separate operations, choose the sequence option.")
     return forward_products(data,selected)
 
 
@@ -1106,7 +1203,11 @@ def forward_products(data,selected=None):
             if not survivors:
                 continue
         seen.add(pair)
-        step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
+        if data.get("_probe"):
+            # Trial routes only need chemistry, not drawings or 3D trajectories.
+            step=dict(product=key,conditionId=group["id"],title=rule["title"],rationale=rule.get("why",group.get("why")))
+        else:
+            step=modeled_step(start,key,group,rule,inputs,product,DISPLAY.get(key,key))
         if retained is not None:
             step["_retained"]=survivors
             step["methodPartner"]=partner_key

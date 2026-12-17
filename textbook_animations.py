@@ -38,6 +38,7 @@ def net_products(model, group, geometry):
         edge = points[:,0].max()
         for i, point in zip(ids, points):
             model["end"][i] = point.tolist()
+            model["chargesAfter"].pop(i,None)
         model["after"].extend([ids[a], ids[b], n] for a,b,n in bonds)
 
 
@@ -87,6 +88,7 @@ def carbonyl_stages(group, inputs, product, schematic, align):
         second["end"].extend([(tip+d*direction).tolist() for d in (3.1,4.26)])
         second["before"].extend([[h,c,1],[c,c+1,3]])
         second["after"].append([c,c+1,3])
+        second["chargesAfter"][c]=-1
         second["participants"].append(dict(label="Hydrogen cyanide",structure="C#N",atoms=[h,c,c+1]))
         second["reagentAtoms"] = [h,c,c+1]
         attack = "The carbon end of cyanide donates an electron pair to the carbonyl carbon. The C=O double bond becomes a single bond and oxygen gains a negative charge."
@@ -126,6 +128,7 @@ def ammonia_stages(inputs, product, schematic, align):
     second["end"][hydrogen] = (ammonia+direction).tolist()
     second["after"].extend(edge for edge in second["before"] if acceptor in edge[:2])
     second["after"].append([acceptor,hydrogen,1])
+    second["chargesAfter"][acceptor]=1
     align(first, order, second)
     return [dict(label="Ammonia substitution",model=first,
                  action="The lone pair on nitrogen forms a C–N bond as the halide leaves. Nitrogen now has four bonds and a positive charge."),

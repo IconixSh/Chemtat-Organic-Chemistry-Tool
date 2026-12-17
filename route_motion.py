@@ -50,7 +50,17 @@ def _scene(track, substrate, donor, target, family, first=0, last=100):
             links[tuple(sorted((a,b)))] = round(n,4)
         for a,b,n in (pi[0] if pi else []):
             links[tuple(sorted((a,b)))] = 1+round(n,4)
-        frames.append((xyz.round(3).tolist(), links, labels, note))
+        # Only the donor and departing site get partial charges while their
+        # bonds change. A positively charged leaving group departs neutral.
+        changing={idx for a,b,n in partial if .01<n<.99 for idx in (a,b)}
+        donor_site=track.base if family.startswith("E") else track.donor
+        initial=frames[0][2] if frames else labels
+        signs={}
+        if leaving in changing:
+            signs[leaving]="δ+" if initial[leaving].endswith("+") else "δ−"
+        if donor_site in changing:
+            signs[donor_site]="δ−" if initial[donor_site].endswith("-") else "δ+"
+        frames.append((xyz.round(3).tolist(), links, labels, note, signs))
     before, after = frames[0][1], frames[-1][1]
     changed = sorted(k for k in before.keys() | after.keys() if before.get(k)!=after.get(k))
     def edges(mapping):
@@ -64,7 +74,7 @@ def _scene(track, substrate, donor, target, family, first=0, last=100):
                 annotations=[dict(atom=leaving,atoms=departing,kind="leaving",label=name+" · leaving group",
                                   detail="The leaving group takes the bonding pair as it departs.")],
                 motion=[dict(xyz=xyz, orders={f"{a}-{b}":links.get((a,b),0) for a,b in changed},
-                             labels=labels, note=note) for xyz,links,labels,note in frames])
+                             labels=labels, note=note, partialCharges=signs) for xyz,links,labels,note,signs in frames])
 
 
 def attach_motion(step, group):

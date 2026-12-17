@@ -9,6 +9,23 @@ def scene(start, condition, index=0):
 
 
 class InlineMechanisms(unittest.TestCase):
+    def test_charge_transfer(self):
+        frames=scene("CCBr","hydroxide")["motion"]
+        self.assertEqual(sorted(frames[50]["partialCharges"].values()),["δ−","δ−"])
+        self.assertFalse(frames[-1]["partialCharges"])
+        for start,condition,expected in [
+            ("C=C","acid-hydration",["O+","C+","O+","O+"]),
+            ("C=C","hbr",["","Br- C+",""]),
+            ("CC=O","borohydride",["B-","O-",""]),
+        ]:
+            with self.subTest(condition=condition):
+                stages=plan(dict(mode="forward",reactant=start,condition=condition))["outcomes"][0]["stages"]
+                for i,stage in enumerate(stages):
+                    m=stage["model"]
+                    for j,phase in enumerate(("chargesBefore","chargesAfter")):
+                        signs=sorted(m["symbols"][a]+("+" if q>0 else "-") for a,q in m[phase].items())
+                        self.assertEqual(" ".join(signs),expected[i+j])
+
     def test_sn2_transition_and_multiple_bonds(self):
         for condition in ["hydroxide","iodide","ethoxide","nitrile-extension","acetate-alkylation","alkyl-ammonia"]:
             with self.subTest(condition=condition):
