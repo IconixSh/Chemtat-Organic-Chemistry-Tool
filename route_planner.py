@@ -629,8 +629,10 @@ def plan(data):
             compound=Chem.MolFromSmiles(reference)
             return dict(compound=formula(compound),image=drawing(compound))
         result=plan(dict(reactant=row["start"],target=row["target"],reagents=row["ids"],depth=len(row["ids"])))
-        keys=("structures","inputSmiles","inputFormulas","image","product","productFormula","reagent","reagentFormula")
-        return dict(steps=[{k:step[k] for k in keys} for step in result["steps"]])
+        # A named example follows its specified reagents throughout playback.
+        for step in result["steps"]:
+            step.pop("alternatives",None)
+        return dict(steps=result["steps"])
     target=resolve(data.get("target"))
     goal=Chem.MolToSmiles(target)
     start=Chem.MolToSmiles(resolve(data.get("reactant")))

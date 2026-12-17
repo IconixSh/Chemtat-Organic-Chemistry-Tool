@@ -16,8 +16,7 @@ class WorksheetCoverage(unittest.TestCase):
             if "start" not in row:
                 continue
             with self.subTest(topic=row["name"]):
-                result=plan(dict(reactant=row["start"],target=row["target"],
-                                 reagents=row["ids"],depth=len(row["ids"])))
+                result=plan(dict(mode="worksheet-scheme",topic=row["name"]))
                 self.assertTrue(result["steps"],result.get("message"))
                 self.assertEqual(result["steps"][-1]["product"],Chem.CanonSmiles(row["target"]))
                 self.assertTrue(all(step["animation"]["symbols"] for step in result["steps"]))

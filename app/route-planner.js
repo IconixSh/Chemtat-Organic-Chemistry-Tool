@@ -21,13 +21,13 @@ async function post(path,body,signal){
   return result;
 }
 
-function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink}){
+function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink,autoPlay=false}){
   const sequence=!!steps;
   const command=useRef(null);
   const [layers,setLayers]=useState({labels:true,layers:true,panel:true,grid:true});
   const toggle=name=>setLayers(v=>({...v,[name]:!v[name]}));
   const [projection,setProjection]=useState(false);
-  const [t,seek]=useState(initialStage*100),[playing,play]=useState(false);
+  const [t,seek]=useState(initialStage*100),[playing,play]=useState(autoPlay);
   const [held,hold]=useState(false);
   const [reason,setReason]=useState(null);
   const reasonId=useId();
@@ -289,7 +289,8 @@ function NamedScheme({name}){
   if(!result)return <p role="status">Drawing the reaction…</p>;
   if(result.error)return <p role="alert">{result.error}</p>;
   if(result.compound)return <figure className="referenceMolecule"><img src={result.image} alt={name}/><figcaption>{result.compound}</figcaption></figure>;
-  return <RouteLine steps={result.steps}/>;
+  if(!result.steps.length)return <p role="status">No animation is available for this entry.</p>;
+  return <SequenceAnimation steps={result.steps} autoPlay/>;
 }
 
 function AlternativeReagents({items,pause,useAlternative}){
@@ -362,7 +363,7 @@ function StepDetails({step,linked,pause,useAlternative}){
   </>;
 }
 
-function SequenceAnimation({steps,replaceStep,startAt=0,showBackgroundLink=false}){
+function SequenceAnimation({steps,replaceStep,startAt=0,showBackgroundLink=false,autoPlay=false}){
   useEffect(()=>{
     // Visible molecules queue first. Warm later intermediates before scrubbing.
     for(const step of steps){
@@ -384,7 +385,7 @@ function SequenceAnimation({steps,replaceStep,startAt=0,showBackgroundLink=false
     }));
   });
   return <section className="synthesisSequence" aria-label="3D reaction sequence">
-    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep} showBackgroundLink={showBackgroundLink}
+    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep} showBackgroundLink={showBackgroundLink} autoPlay={autoPlay}
       initialStage={Math.max(0,stages.findIndex(s=>s.number===startAt+1))}/>
   </section>;
 }
@@ -685,16 +686,16 @@ export function NamedReactions({onPlan}){
   const query=filter.trim().toLowerCase();
   const matches=query?namedReactions.filter(r=>r.name.toLowerCase().includes(query))
     .sort((a,b)=>a.name.localeCompare(b.name)):[];
-  const selected=matches.find(r=>r.name===topic);
+  const selected=namedReactions.find(r=>r.name===topic);
   return <>
-  <div className="workspaceTitle"><h1>Named reactions</h1></div>
+  {!selected && <div className="workspaceTitle"><h1>Named reactions</h1></div>}
   {!selected?<SearchLanding>
     <div className="chemicalFields" data-idle={!query}>
       <div className="moleculeField">
         <label htmlFor="reaction-query">Search by reaction name</label>
         <input id="reaction-query" type="search" value={filter} onChange={e=>filterTopics(e.target.value)}
           onKeyDown={e=>{if(e.key==="Enter" && !e.nativeEvent.isComposing && matches.length)chooseTopic(matches[0].name);}}
-          placeholder="Search by reaction name, e.g. Grignard"/>
+          placeholder="e.g. Grignard, Aldol addition, Williamson ether synthesis"/>
       </div>
     </div>
     {query && (matches.length?<div className="chemicalResults reactionMatches" aria-label="Matching reactions">
