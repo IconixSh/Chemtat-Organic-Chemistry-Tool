@@ -158,7 +158,7 @@ def carry_orientation(previous,scene):
     scene["path"]=[orient(points) for points in scene["path"]]
 
 
-def named_stages(key,layout):
+def named_stages(key,layout,*,chain="CCC",acid="CC",alkyl="C"):
     stages=[]
     def add(title,reagent,explanation,before,after,electrons=0,**order):
         try:
@@ -205,15 +205,15 @@ def named_stages(key,layout):
             add("Final proton transfer","Water","Solvent protonates the carbon anion to give propane.","C[CH-]C.O","CCC.[OH-]")
     elif key=="methyl-ester":
         add("Carbonyl activation","H₃O⁺","Protonating the carbonyl oxygen makes the carbon more susceptible to attack.",
-            "CC(=O)O.[OH3+]","CC(=[OH+])O.O")
-        add("Alcohol addition","Methanol","Methanol donates an oxygen lone pair to form a tetrahedral intermediate.",
-            "CC(=[OH+])O.OC","CC(O)(O)[OH+]C")
+            f"{acid}(=O)O.[OH3+]",f"{acid}(=[OH+])O.O")
+        add("Alcohol addition","Methanol" if alkyl=="C" else "Alcohol","The alcohol donates an oxygen lone pair to form a tetrahedral intermediate.",
+            f"{acid}(=[OH+])O.O{alkyl}",f"{acid}(O)(O)[OH+]{alkyl}")
         add("Prepare a leaving group","Solvent relay","A proton moves through solvent to the acid hydroxyl group so it can leave as water.",
-            "CC(O)(O)[OH+]C","CC(O)([OH2+])OC")
+            f"{acid}(O)(O)[OH+]{alkyl}",f"{acid}(O)([OH2+])O{alkyl}")
         add("Water loss","Protonated intermediate","The carbonyl reforms and water departs. The alcohol oxygen stays in the ester.",
-            "CC(O)([OH2+])OC","CC(=[OH+])OC.O",O=[0,2,1])
+            f"{acid}(O)([OH2+])O{alkyl}",f"{acid}(=[OH+])O{alkyl}.O",O=[0,2,1])
         add("Regenerate the acid","Water","Water removes the extra proton from the carbonyl oxygen.",
-            "CC(=[OH+])OC.O","CC(=O)OC.[OH3+]")
+            f"{acid}(=[OH+])O{alkyl}.O",f"{acid}(=O)O{alkyl}.[OH3+]")
     elif key=="named-66":
         add("Activate the alcohol","HCl / ZnCl₂","Acid converts hydroxyl into a water leaving group. Zinc chloride can also activate oxygen as a Lewis acid. Its coordination is omitted.",
             "CC(C)(C)O.Cl","CC(C)(C)[OH2+].[Cl-]")
@@ -331,12 +331,12 @@ def named_stages(key,layout):
             "CC(F)Cl.Cl[Sb](F)F","CC(F)F.Cl[Sb](Cl)F",Cl=[1,0])
     elif key=="hydroboration-oxidation":
         add("Concerted hydroboration","BH₃ in THF","Boron bonds to the less substituted carbon as hydrogen transfers to the other carbon from the same face. THF stabilises borane. One alkyl group is followed.",
-            "C=CC.B","BCCC")
+            "C="+chain[1:]+".B",f"B{chain}")
         add("Activate peroxide","H₂O₂ / OH⁻","Hydroxide removes a proton from peroxide, making a nucleophile.","OO.[OH-]","[O-]O.O")
-        add("Peroxide attack","HOO⁻","The peroxide oxygen donates a lone pair to electron-deficient boron.","BCCC.[O-]O","[BH2-](CCC)OO")
-        add("Alkyl migration","Peroxyborate","The carbon group migrates from boron to oxygen as the O–O bond breaks, releasing hydroxide.","[BH2-](CCC)OO","BOCCC.[OH-]")
+        add("Peroxide attack","HOO⁻","The peroxide oxygen donates a lone pair to electron-deficient boron.",f"B{chain}.[O-]O",f"[BH2-]({chain})OO")
+        add("Alkyl migration","Peroxyborate","The carbon group migrates from boron to oxygen as the O–O bond breaks, releasing hydroxide.",f"[BH2-]({chain})OO",f"BO{chain}.[OH-]")
         add("Release the alcohol","Water","Hydrolysis replaces the O–B bond with O–H. The oxygen from peroxide stays in the alcohol. Further boron oxidation is omitted.",
-            "BOCCC.O","OCCC.BO")
+            f"BO{chain}.O",f"O{chain}.BO")
     elif key in ("kolbe-schmitt","reimer-tiemann","named-47"):
         add("Activate phenol","OH⁻","Hydroxide removes the phenolic proton. Phenoxide donates electron density into the ortho and para positions.",
             "Oc1ccccc1.[OH-]","[O-]c1ccccc1.O")

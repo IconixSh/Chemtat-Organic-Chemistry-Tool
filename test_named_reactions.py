@@ -7,6 +7,27 @@ from rdkit import Chem
 
 
 class WorksheetCoverage(unittest.TestCase):
+    def test_synthesis_stage_sharing(self):
+        condition="hydroboration-oxidation"
+        for mode in ("routes","forward","check-method"):
+            with self.subTest(mode=mode):
+                result=plan(dict(mode=mode,reactant="C=CC",target="CCCO",
+                                 reagents=[condition],groups=[[condition]]))
+                step=result["steps" if mode=="routes" else "outcomes"][0]
+                self.assertEqual(len(step["stages"]),5)
+                self.assertEqual(step["stages"][-1]["model"]["productStructure"],"CCCO")
+        other=plan(dict(mode="forward",reactant="C=CCC",groups=[[condition]]))["outcomes"][0]
+        self.assertEqual(other["product"],"CCCCO")
+        self.assertEqual(other["stages"][-1]["model"]["productStructure"],"CCCCO")
+        branched=plan(dict(mode="forward",reactant="C=CC(C)C",groups=[[condition]]))["outcomes"][0]
+        self.assertFalse(any(p["model"].get("productStructure")=="CCCO" for p in branched.get("stages",[])))
+
+    def test_ester_stages_use_supplied_alcohol_and_acid(self):
+        for start,partner in (("CCO","CCC(=O)O"),("CCC(=O)O","CCO")):
+            step=plan(dict(mode="forward",reactant=start,partner=partner,groups=[["esterification"]]))["outcomes"][0]
+            self.assertEqual(len(step["stages"]),5)
+            self.assertEqual(step["stages"][-1]["model"]["productStructure"],Chem.CanonSmiles("CCC(=O)OCC"))
+
     def test_pdf_numbers_and_reference_entries(self):
         numbers={int(n) for row in NAMED for n in re.findall(r"\d+",row["number"])}
         self.assertEqual(numbers,set(range(1,87)) - {81})

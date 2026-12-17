@@ -478,9 +478,9 @@
 #named-panel :is(.routeAnimTools,.stageCounter,.stageNotes,.stageNotes h3){color:#142341}
 #named-panel .stageNotes :is(summary,strong){color:#233c78}
 #named-panel .stageNotes h3{font-size:17px}
-#named-panel .namedStage{display:grid;gap:5px;font-size:13px;font-weight:600;margin:0 0 12px;color:#324966}
-#named-panel .namedStage select{min-width:0;width:100%;margin:0;font-size:14px;font-weight:600}
-#named-panel .stageNotes .electronBalance{color:#164b8b;font-weight:600}
+.workspace.studio .studioSequence .mechanismStage{display:grid;gap:5px;font-size:13px;font-weight:600;margin:0 0 12px;color:#324966}
+.workspace.studio .studioSequence .mechanismStage select{min-width:0;width:100%;margin:0;font-size:14px;font-weight:600}
+.workspace.studio .studioSequence .stageNotes .electronBalance{color:#164b8b;font-weight:600}
 @media(min-width:901px){
   .workspace.studio #named-panel:has(.synthesisSequence){
     display:flex;flex-direction:column;height:100dvh;min-height:660px;

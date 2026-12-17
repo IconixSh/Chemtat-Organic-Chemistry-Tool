@@ -633,22 +633,6 @@ def plan(data):
         # A named example follows its specified reagents throughout playback.
         for step in result["steps"]:
             step.pop("alternatives",None)
-            phases=named_stages(step["conditionId"],layout)
-            if phases:
-                if phases[-1]["model"]["productStructure"]!=step["product"]:
-                    raise ValueError("The mechanism does not match the named product.")
-                for phase in phases:
-                    prepare_scene(phase["model"],step["reagentRoles"])
-                step["stages"]=phases
-            elif step["conditionId"]=="formaldehyde-addition":
-                # Keep magnesium, ether ligands and the workup proton visible.
-                current=step["reactant"]
-                step["stages"]=[]
-                for token,label in (("HCHO","Carbonyl addition"),("H₂O","Proton transfer")):
-                    part,=forward_products(dict(reactant=current,condition="component:"+token))["outcomes"]
-                    model=part["animation"]
-                    step["stages"].append(dict(label=label,reagent=part["reagent"],action=model["action"],model=model))
-                    current=part["product"]
         return dict(steps=result["steps"])
     target=resolve(data.get("target"))
     goal=Chem.MolToSmiles(target)
@@ -854,6 +838,35 @@ def prepare_scene(scene,roles):
     label_participants(scene,roles)
 
 
+def synthesis_stages(step,inputs):
+    """Only reuse fixed scenes for the exact molecules in the example."""
+    condition=step["conditionId"]
+    pair=step["reactant"],step["product"]
+    if condition=="formaldehyde-addition" and pair==(Chem.CanonSmiles("CC[Mg]Br"),"CCCO"):
+        # Follow magnesium, ether ligands and the workup proton across both stages.
+        current=step["reactant"]
+        phases=[]
+        for token,label in (("HCHO","Carbonyl addition"),("H₂O","Proton transfer")):
+            part,=forward_products(dict(reactant=current,condition="component:"+token))["outcomes"]
+            model=part["animation"]
+            phases.append(dict(label=label,reagent=part["reagent"],action=model["action"],model=model))
+            current=part["product"]
+        return phases if current==step["product"] else None
+    phases=None
+    if condition=="hydroboration-oxidation" and re.fullmatch(r"C=C{2,11}",pair[0]):
+        phases=named_stages(condition,layout,chain=pair[0].replace("=",""))
+    elif condition in {"esterification","methyl-ester"}:
+        molecules=[Chem.MolToSmiles(m) for m in inputs]
+        acid=next((m.split("(")[0] for m in molecules if re.fullmatch(r"C{2,12}\(=O\)O",m)),None)
+        alkyl="C" if condition=="methyl-ester" else next((m[:-1] for m in molecules if re.fullmatch(r"C{1,12}O",m)),None)
+        if acid and alkyl:
+            phases=named_stages("methyl-ester",layout,acid=acid,alkyl=alkyl)
+    elif step["worksheetTopics"] or (condition=="diazo-h" and pair==("N#[N+]c1ccccc1","c1ccccc1")):
+        phases=named_stages(condition,layout)
+    if phases and phases[-1]["model"]["productStructure"]==step["product"]:
+        return phases
+
+
 def modeled_step(previous,key,group,rule,inputs,product,name):
     step=dict(conditionId=group["id"],title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
                       reagentFormula=formula(inputs[1]) if group["id"] in ("carboxylate-alkylation","acyl-alcohol","acyl-amine") else group["reagentFormula"],
@@ -920,10 +933,13 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
             step["stages"].append(dict(label=part["title"],reagent=part["reagent"],action=part["animation"]["action"],model=part["animation"]))
             start=part["product"]
     attach_motion(step,group["id"])
+    step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
+    phases=synthesis_stages(step,inputs)
+    if phases:
+        step["stages"]=phases
     step["reagentRoles"]=condition_roles(step["reagent"],step["reagentFormula"])
     for scene in [s["model"] for s in step.get("stages",[])] or [step["animation"]]:
         prepare_scene(scene,step["reagentRoles"])
-    step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
     if group["id"] in {"ethanolic-base","ethanolic-naoh"}:
         alkenes=elimination_products(previous)
         ranks=alkene_preferences(inputs[0],alkenes)
