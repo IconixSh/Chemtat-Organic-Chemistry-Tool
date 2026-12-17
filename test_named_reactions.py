@@ -1,5 +1,6 @@
 import unittest
 import re
+import json
 
 from route_planner import NAMED, plan
 from rdkit import Chem
@@ -17,9 +18,27 @@ class WorksheetCoverage(unittest.TestCase):
                 continue
             with self.subTest(topic=row["name"]):
                 result=plan(dict(mode="worksheet-scheme",topic=row["name"]))
+                json.dumps(result,allow_nan=False)
                 self.assertTrue(result["steps"],result.get("message"))
                 self.assertEqual(result["steps"][-1]["product"],Chem.CanonSmiles(row["target"]))
                 self.assertTrue(all(step["animation"]["symbols"] for step in result["steps"]))
+                phases=[phase for step in result["steps"] for phase in step.get("stages",[])]
+                self.assertTrue(phases or any(s["animation"].get("motion") for s in result["steps"]))
+                for phase in phases:
+                    self.assertTrue(phase["action"])
+                    m=phase["model"]
+                    if "coproducts" not in m:
+                        continue
+                    self.assertEqual(sum(m["chargesBefore"].values())-m.get("electronChange",0),
+                                     sum(m["chargesAfter"].values()))
+                    atoms=m["productAtoms"]+[a for p in m["coproducts"] for a in p["atoms"]]
+                    self.assertEqual(sorted(atoms),list(range(len(m["symbols"]))))
+                    if m["path"]:
+                        self.assertEqual(m["path"][0],m["start"])
+                        self.assertEqual(m["path"][-1],m["end"])
+                    for positions in (m["start"],*m["path"],m["end"]):
+                        self.assertEqual(len(positions),len(atoms))
+                        self.assertTrue(all(len(p)==3 for p in positions))
                 for step in result["steps"]:
                     self.assertTrue(step["reagentFormula"])
                     self.assertEqual(len(step["inputFormulas"]),len(step["structures"]))

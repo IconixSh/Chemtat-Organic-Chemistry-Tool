@@ -9,7 +9,7 @@ import catalog from "./reaction-catalog";
 import namedReactions from "../named_reactions.json";
 import ChemicalLibrary,{SearchLanding} from "./chemical-library";
 import {elementColor} from "./element-colors";
-import RouteAtoms,{MoleculeStrip,stageCompounds,routeCharge} from "./route-atoms";
+import RouteAtoms,{MoleculeStrip,stageCompounds,routeCharge,transferFrame} from "./route-atoms";
 import {Glyph,StudioRail,Tool} from "./studio";
 import {ChemicalLink,chemicalText,sceneReferences} from "./chemical-references";
 
@@ -77,7 +77,7 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
   const compounds=useMemo(()=>stageCompounds(model),[model]);
   const f=t/100-stageNumber,{start,end,symbols,before,after}=model;
   const frame=model.motion?.[Math.round(f*100)];
-  const positions=frame?.xyz??start.map((a,i)=>{
+  const positions=frame?.xyz??transferFrame(model,f)??start.map((a,i)=>{
     const b=end[i];return !a?(b??[0,0,0]):!b?a:a.map((v,k)=>v*(1-f)+b[k]*f);
   });
   const [yaw,turn]=useState(.45),[pitch,tilt]=useState(.25);
@@ -133,10 +133,17 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
     if(part==="arrow")setLayers(v=>({...v,panel:true}));
   };
   const notes=<>
-    {sequence && <><h3>{stage.label}</h3>
+    {sequence && <>{autoPlay && count>1 ?
+      <label className="namedStage">Mechanism stage {stageNumber+1} of {count}
+        <select aria-label="Mechanism stage" value={stageNumber} onChange={e=>jump(Number(e.target.value))}>
+          {step.stages.map((s,i)=><option key={i} value={i}>{i+1}. {s.label.replace(/^Step \d+ · /,"")}</option>)}
+        </select>
+      </label>:<h3>{stage.label}</h3>}
       <div className="activeProduct" aria-live="polite" aria-atomic="true">
-        <span>Step {stage.number} product · {reaction.evidence??(reaction.publication?"Reported":"Predicted")}</span>
-        <strong><MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></strong>
+        {autoPlay && model.productStructure && model.productStructure!==reaction.product?
+          <><span>At the end of this stage</span><strong><MoleculeName structure={model.productStructure} fallback={model.productLabel||"Intermediate"}/></strong></>:
+          <><span>Step {stage.number} product · {reaction.evidence??(reaction.publication?"Reported":"Predicted")}</span>
+          <strong><MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></strong></>}
       </div>
       </>}
     <strong>{linked(stage?.reagent??step.reagent)}</strong>
@@ -144,6 +151,9 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
     {frame && <p className="routeMotionNote">{linked(frame.note)}</p>}
     {frame?.partialCharges && Object.keys(frame.partialCharges).length>0 && <small>δ+ and δ− indicate partial charges as bonds change.</small>}
     {(!frame || stage.action) && <p>{linked(stage?.action??model.action??step.rationale)}</p>}
+    {model.electronChange!=null && <p className="electronBalance">{Math.abs(model.electronChange)} e⁻ {model.electronChange>0?"accepted":"released"} in this half-reaction.</p>}
+    {(Object.keys(model.radicalsBefore??{}).length>0 || Object.keys(model.radicalsAfter??{}).length>0) && <small>• marks an unpaired electron.</small>}
+    {autoPlay && <small>Green bonds form. Rust bonds break. Teal halos mark reagent atoms.</small>}
     {selected && <p className="highlightStatus" role="status">{selected.caption??("Highlighted · "+selected.term)}</p>}
     {sequence && <details className="reagentReason" id={reasonId} open={reason===reaction}>
       <summary onClick={e=>{e.preventDefault();setReason(reason===reaction?null:reaction);}}>Why this reagent?</summary>
@@ -205,7 +215,7 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
     </svg>}
     <div className="timeline">
       {sequence && count>1 && <div className="currentStage" role="status" title={stage.label}>
-        <strong>{stage.shortLabel}</strong> {stage.reagent}
+        <strong>{stage.shortLabel}</strong> {autoPlay?stage.label.replace(/^Step \d+ · /,"")+" · ":""}{stage.reagent}
       </div>}
       {sequence && <Tool name="prev" label="Previous stage" disabled={!stageNumber && !t} onClick={()=>jump(Math.max(0,stageNumber-1))}/>}
       <button className="playSequence" onClick={()=>{if(t>=duration)seek(0);hold(false);play(!playing);}}><Glyph name={playing?"pause":"play"}/>{playing?"Pause":held?"Continue to next stage":sequence?"Play sequence":"Play bond changes"}</button>

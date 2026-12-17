@@ -17,7 +17,15 @@ export function routeCharge(model,i,f){
     return (signs.length>1?signs.length:"")+(signs[0]==="-"?"−":"+");
   }
   const q=(f<.5?model.chargesBefore:model.chargesAfter)?.[i];
-  return q?(Math.abs(q)>1?Math.abs(q):"")+(q<0?"−":"+"):"";
+  const radicals=(f<.5?model.radicalsBefore:model.radicalsAfter)?.[i]??0;
+  return (q?(Math.abs(q)>1?Math.abs(q):"")+(q<0?"−":"+"):"")+"•".repeat(radicals);
+}
+
+export function transferFrame(model,f){
+  if(!model.path?.length)return null;
+  const time=f*(model.path.length-1);
+  const index=Math.min(model.path.length-2,Math.floor(time));
+  return model.path[index].map((a,i)=>a.map((v,k)=>v+(model.path[index+1][i][k]-v)*(time-index)));
 }
 
 export function stageCompounds(model){
@@ -85,7 +93,7 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
     const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.05,500);
     const controls=new OrbitControls(camera,renderer.domElement);
     orbit.current=controls;
-    const endpoints=[...model.start,...model.end].filter(Boolean).map(p=>new THREE.Vector3(...p));
+    const endpoints=[...model.start,...model.end,...(model.path??[]).flat()].filter(Boolean).map(p=>new THREE.Vector3(...p));
     const center=new THREE.Box3().setFromPoints(endpoints).getCenter(new THREE.Vector3());
     const defaultView=initialView(model);
     const view=savedView.current??defaultView;
@@ -175,12 +183,13 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
     };
     update.current=f=>{
       const frame=model.motion?.[Math.round(f*100)];
+      const positions=frame?.xyz??transferFrame(model,f);
       atoms.forEach((atom,i)=>{
         const sign=routeCharge(model,i,f);
         if(sign)tags[i].dataset.charge=sign;
         else delete tags[i].dataset.charge;
-        if(frame){
-          atom.position.fromArray(frame.xyz[i]);
+        if(positions){
+          atom.position.fromArray(positions[i]);
           return;
         }
         const a=model.start[i],b=model.end[i];
@@ -267,12 +276,13 @@ export default function RouteAtoms({pan,model,compounds,fraction,children,select
   const inspected=hovered??picked;
   const source=compounds.find(p=>!p.target && p.atoms.includes(inspected));
   const product=compounds.find(p=>p.target && p.atoms.includes(inspected));
-  const molecule=fraction===1?product??source:source??product;
+  const coproduct=model.coproducts?.find(p=>p.atoms.includes(inspected));
+  const molecule=fraction===1?product??coproduct??source:source??product;
   const departed=fraction===1 && !product && model.annotations?.find(n=>n.kind==="leaving" && (n.atom===inspected || n.atoms?.includes(inspected)));
   const changed=fraction===1 && !product && source?.atoms.some(i=>model.productAtoms?.includes(i));
   return <><div className="routeAtomScene" ref={host} aria-label="Three-dimensional atom model">
     {inspected!=null && valences[inspected] && <CanvasNote anchor={()=>projected.current[inspected]} refresh={refreshNote}>
-      {(molecule || departed) && <strong>{departed?departed.label:<>{changed?"From ":""}<CompoundName compound={molecule} readOnly/></>}</strong>}
+      {(molecule || departed) && <strong>{departed?departed.label:<>{changed && !coproduct?"From ":""}<CompoundName compound={molecule} readOnly/></>}</strong>}
       {valences[inspected].name} {inspected+1} · Valence {current(inspected,fraction)} · Usual {valences[inspected].usual}
     </CanvasNote>}
   </div>

@@ -16,6 +16,7 @@ from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
 from grignard_animation import add_ether, water_transfer
 from standalone_reactions import STANDALONE
+from named_mechanisms import named_stages
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_motion import attach_motion
 from route_animation import added_reagent, describe_changes, leaving_groups
@@ -632,6 +633,22 @@ def plan(data):
         # A named example follows its specified reagents throughout playback.
         for step in result["steps"]:
             step.pop("alternatives",None)
+            phases=named_stages(step["conditionId"],layout)
+            if phases:
+                if phases[-1]["model"]["productStructure"]!=step["product"]:
+                    raise ValueError("The mechanism does not match the named product.")
+                for phase in phases:
+                    prepare_scene(phase["model"],step["reagentRoles"])
+                step["stages"]=phases
+            elif step["conditionId"]=="formaldehyde-addition":
+                # Keep magnesium, ether ligands and the workup proton visible.
+                current=step["reactant"]
+                step["stages"]=[]
+                for token,label in (("HCHO","Carbonyl addition"),("H₂O","Proton transfer")):
+                    part,=forward_products(dict(reactant=current,condition="component:"+token))["outcomes"]
+                    model=part["animation"]
+                    step["stages"].append(dict(label=label,reagent=part["reagent"],action=model["action"],model=model))
+                    current=part["product"]
         return dict(steps=result["steps"])
     target=resolve(data.get("target"))
     goal=Chem.MolToSmiles(target)
@@ -828,6 +845,15 @@ def condition_roles(condition,formula_text):
     return entries
 
 
+def prepare_scene(scene,roles):
+    table=Chem.GetPeriodicTable()
+    scene["elements"]={s:dict(name=table.GetElementName(table.GetAtomicNumber(s)),
+                              valences=[v for v in table.GetValenceList(s) if v>=0])
+                       for s in set(scene["symbols"])}
+    describe_changes(scene)
+    label_participants(scene,roles)
+
+
 def modeled_step(previous,key,group,rule,inputs,product,name):
     step=dict(conditionId=group["id"],title=rule["title"],reagent=rule.get("reagent",group["reagent"]),reactant=previous,product=key,
                       reagentFormula=formula(inputs[1]) if group["id"] in ("carboxylate-alkylation","acyl-alcohol","acyl-amine") else group["reagentFormula"],
@@ -896,12 +922,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
     attach_motion(step,group["id"])
     step["reagentRoles"]=condition_roles(step["reagent"],step["reagentFormula"])
     for scene in [s["model"] for s in step.get("stages",[])] or [step["animation"]]:
-        table=Chem.GetPeriodicTable()
-        scene["elements"]={s:dict(name=table.GetElementName(table.GetAtomicNumber(s)),
-                                  valences=[v for v in table.GetValenceList(s) if v>=0])
-                           for s in set(scene["symbols"])}
-        describe_changes(scene)
-        label_participants(scene,step["reagentRoles"])
+        prepare_scene(scene,step["reagentRoles"])
     step["worksheetTopics"]=WORKSHEET_EXAMPLES.get((group["id"],previous,key),[])
     if group["id"] in {"ethanolic-base","ethanolic-naoh"}:
         alkenes=elimination_products(previous)
