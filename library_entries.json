@@ -30,7 +30,7 @@
   ["Sulfuric acid","OS(=O)(=O)O",["H2SO4","sulphuric acid","Sulfuric acid for aniline sulfonation"],["acid catalyst","reaction reagent"],["esterification","cyclohexanol-dehydration","sulfanilic"]],
   ["Sodium hydroxide","[Na+].[OH-]",["NaOH","caustic soda","Aqueous base for nitroaryl halides"],["base","nucleophile","reaction reagent"],["hydroxide","hydrolysis","aldol-addition","snar-hydrolysis","activated-aryl-phenol","named-18"]],
   ["Copper(I) cyanide","[Cu]C#N",["Copper(I) cyanide for aryl bromides"],["reaction reagent"],["diazo-cn","aryl-nitrile"]],
-  ["Hydronium","[OH3+]",["Acidic water for aromatic nitriles"],["reaction reagent"],["nitrile-hydrolysis","aryl-nitrile-hydrolysis"]],
+  ["Hydronium","[OH3+]",["H3O+","H₃O⁺","H30+","Acidic aqueous workup","Acidic water for aromatic nitriles","Oxonium ion"],["reaction reagent","acid catalyst"],["acid-hydration","nitrile-hydrolysis","aryl-nitrile-hydrolysis"]],
   ["Borane","B",["BH3","borane in THF","hydroboration–oxidation","Borane for carboxylic acid reduction","Borane for para-nitrobenzoic acid"],["hydroborating agent","reaction reagent"],["hydroboration-oxidation","selective-acid-reduction","para-acid-reduction"]],
   ["Phosphorus tribromide","BrP(Br)Br",["Phosphorus tribromide for alpha bromination"],["reaction reagent"],["alcohol-bromination","hvz"]],
   ["Sodium cyanide","[Na+].[C-]#N",["Sodium cyanide for dihalides","Cyanide for bromoacetate"],["reaction reagent"],["nitrile-extension","di-nitrile-extension","cyanoacetic","hydroxynitrile"]],

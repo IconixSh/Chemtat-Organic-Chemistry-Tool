@@ -21,7 +21,7 @@ async function post(path,body,signal){
   return result;
 }
 
-function BondAnimation({step,steps,replaceStep,initialStage=0}){
+function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink}){
   const sequence=!!steps;
   const command=useRef(null);
   const [layers,setLayers]=useState({labels:true,layers:true,panel:true,grid:true});
@@ -147,7 +147,7 @@ function BondAnimation({step,steps,replaceStep,initialStage=0}){
     {sequence && <details className="reagentReason" id={reasonId} open={reason===reaction}>
       <summary onClick={e=>{e.preventDefault();setReason(reason===reaction?null:reaction);}}>Why this reagent?</summary>
       {reaction.preference && reaction.preference!=="Introductory textbook choice" && <strong>{reaction.preference}</strong>}
-      <p>{linked(reaction.rationale)} {linked(reaction.selectionReason)} {reaction.reference && <a href={reaction.reference}>Reaction background</a>}</p>
+      <p>{linked(reaction.rationale)} {linked(reaction.selectionReason)}{showBackgroundLink && reaction.reference && <> <a href={reaction.reference}>Reaction background</a></>}</p>
     </details>}
     {sequence && <StepDetails key={stage.number} step={reaction} linked={linked} pause={()=>play(false)}
       useAlternative={async (item,signal)=>{
@@ -360,7 +360,7 @@ function StepDetails({step,linked,pause,useAlternative}){
   </>;
 }
 
-function SequenceAnimation({steps,replaceStep,startAt=0}){
+function SequenceAnimation({steps,replaceStep,startAt=0,showBackgroundLink=false}){
   useEffect(()=>{
     // Visible molecules queue first. Warm later intermediates before scrubbing.
     for(const step of steps){
@@ -382,7 +382,7 @@ function SequenceAnimation({steps,replaceStep,startAt=0}){
     }));
   });
   return <section className="synthesisSequence" aria-label="3D reaction sequence">
-    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep}
+    <BondAnimation steps={steps} step={{stages}} replaceStep={replaceStep} showBackgroundLink={showBackgroundLink}
       initialStage={Math.max(0,stages.findIndex(s=>s.number===startAt+1))}/>
   </section>;
 }
@@ -625,7 +625,7 @@ function ForwardReaction({built,build}){
       {product && <button onClick={continueReaction}>{result.branchStep!=null?"Choose this outcome":"Use product as starting material"}</button>}
     </ResultHeader>
     {result.message && result.message!=="Final product after the selected sequence." && <p role="status">{result.message}</p>}
-    <SequenceAnimation key={outcome} steps={steps}/>
+    <SequenceAnimation key={outcome} steps={steps} showBackgroundLink/>
   </>}
   </div>;
 }

@@ -7,6 +7,7 @@ import {LiveDrawing} from "./structure-drawing";
 
 const individual=Object.entries(components).map(([formula,[name]])=>({id:"component:"+formula,name,formula}));
 export function libraryReagent(entry){
+  if(entry.smiles==="[OH3+]")return individual.find(item=>item.formula==="H₃O⁺");
   return individual.find(item=>normalize(item.name)===normalize(entry.name)) ??
     choices.find(item=>item.id===entry.rules[0]);
 }
@@ -16,9 +17,10 @@ function parts(condition){
   return individual.filter(r=>tokens.includes(r.formula));
 }
 function normalize(text){
-  return text.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  return text.normalize("NFKC").toLowerCase().replace(/^h30\+$/,"h3o+").replace(/[^a-z0-9]+/g," ").trim();
 }
 const aliases=new Map(library.map(([name,,synonyms])=>[name,synonyms]));
+aliases.set("Water",[...(aliases.get("Water")??[]),"aqueous workup"]);
 const choices=[...individual,...catalog.map(c=>({id:c.id,name:c.reagent,formula:c.reagentFormula??"",parts:parts(c),titles:c.rules?.map(r=>r.title).join(" ")??""}))];
 const structures=new Map(library.filter(([,s])=>s).map(([name,s])=>[normalize(name),s]));
 const formulas=new Map([["(C₂H₅)₂O","CCOCC"],["CH₃CHO","CC=O"],["H₂O","O"],["HCHO","C=O"],["THF","C1CCOC1"]]);

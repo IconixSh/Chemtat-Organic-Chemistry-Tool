@@ -16,6 +16,22 @@ def grignard_addition(key, reagent, formula, first, second, partner):
 organomagnesium="[#6:1][Mg:2][Cl,Br,I:3]"
 carbonyl="[C;!$([C](=O)[!#6]):4]=[O:5]"
 STANDALONE=[
+    stage("carboxylate","Aqueous hydroxide","OH⁻ / H₂O","Neutralise the acid",
+          "Hydroxide removes the acidic proton. The product is a carboxylate until acidification.",
+          "[C:1](=[O:2])[OH:3]>>[C:1](=[O:2])[O-:3]"),
+    stage("saponification","Aqueous hydroxide","OH⁻ / H₂O","Hydrolyse the ester",
+          "Hydroxide cleaves the ester. Follow the carboxylate fragment here. Acidify in a separate step to obtain the free acid.",
+          "[C;$(C-[#6]),H1:1](=[O:2])!@O[C;X4].[OH-:3]>>[C:1](=[O:2])[O-:3]",partner="[OH-]"),
+    stage("acidify","Acidification","H⁺","Protonate the carboxylate",
+          "The carboxylate accepts a proton to give the carboxylic acid.",
+          "[C:1](=[O:2])[O-:3]>>[C:1](=[O:2])[OH;+0:3]"),
+    stage("acid-ester-hydrolysis","Heat with dilute acid","H₃O⁺ / Δ","Hydrolyse the ester",
+          "Acid catalyses hydrolysis in excess water. Follow the acid fragment as the alcohol leaves.",
+          "[C;$(C-[#6]),H1:1](=[O:2])!@O[C;X4].[OH2:3]>>[C:1](=[O:2])[OH:3]",partner="O"),
+    stage("dichromate-aldehyde","Acidified potassium dichromate","K₂Cr₂O₇ / H⁺",
+          "Oxidise the aldehyde to a carboxylic acid",
+          "In aqueous acid the aldehyde reacts with water. Dichromate oxidises the hydrated aldehyde to the acid.",
+          "[CH:1](=[O:2])[#6:3]>>[C:1](=[O:2])([OH])[#6:3]",elements=[8]),
     stage("water-stage","Aqueous workup","H₂O","Protonate the magnesium alkoxide",
           "The alkoxide oxygen gains a proton during workup, releasing the alcohol.",
           "[O:1]([#6:2])[Mg][Cl,Br,I]>>[OH:1][*:2]"),

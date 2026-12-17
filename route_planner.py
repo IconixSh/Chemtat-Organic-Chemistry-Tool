@@ -56,6 +56,20 @@ def priority(group_id):
 
 RULES = [(group, rule, AllChem.ReactionFromSmarts(rule["smarts"]))
          for group in sorted(CATALOG,key=lambda g:priority(g["id"])) for rule in group["rules"]]
+
+# Reuse the active ion's reaction and mechanism, retaining the submitted
+# salt on the arrow and in saved methods without adding duplicate routes.
+ION_VARIANTS={
+    "KOH":("Aqueous potassium hydroxide","KOH (aq)",("hydroxide",)),
+    "OH⁻":("Aqueous hydroxide","OH⁻ (aq)",("hydroxide",)),
+    "KCN":("Potassium cyanide","KCN",("nitrile-extension","di-nitrile-extension")),
+    "CN⁻":("Cyanide ion","CN⁻",("nitrile-extension","di-nitrile-extension")),
+}
+for ion,(label,formula_text,ids) in ION_VARIANTS.items():
+    for group,rule,rxn in RULES:
+        if group["id"] in ids:
+            STANDALONE.append((dict(group,id=group["id"]+"-"+ion,reagent=label,
+                                    reagentFormula=formula_text),rule,rxn))
 REAGENT_STRUCTURES={}
 REAGENT_NAMES={}
 REAGENT_CONDITIONS={}
@@ -74,6 +88,10 @@ for name,smiles,aliases,roles,groups in json.loads(Path(__file__).with_name("lib
             REAGENT_NAMES.setdefault(label.casefold(),set()).add(canonical)
     for group_id in groups:
         REAGENT_STRUCTURES.setdefault(group_id,(name,smiles))
+PARTNER_COMPONENTS={Chem.CanonSmiles(COMPONENT_STRUCTURES[name.casefold()]):token
+                    for token,(name,*_) in COMPONENTS.items() if name.casefold() in COMPONENT_STRUCTURES}
+PARTNER_COMPONENTS.update({"[OH-]":"OH⁻","N":"NH₃","[Ni]":"Ni","[OH3+]":"H₃O⁺",
+                           "Cl":"HCl","CC=O":"CH₃CHO","C=O":"HCHO"})
 NAMES = {name: smi for smi, name in COMMON_NAMES.items()}
 NAMES.update({"ethanoic acid":"CC(=O)O", "ethanal":"CC=O", "propanone":"CC(=O)C",
               "propan-2-one":"CC(=O)C", "propan-1-ol":"CCCO", "propan-2-ol":"CC(O)C",
@@ -777,7 +795,8 @@ def condition_roles(condition,formula_text):
            "H₂O₂":"Oxidant in the indicated workup.",
            "CH₃CHO":"Carbonyl electrophile; its carbonyl carbon accepts the new carbon–carbon bond." if "magnesium" in condition.lower() else "Carbonyl reaction partner.",
            "O₃":"Adds to the alkene before oxidative cleavage.",
-           "H₂SO₄":"Provides acidic conditions for the indicated transformation.",
+           "H₂SO₄":("In water, dilute sulfuric acid supplies hydronium (H₃O⁺), which catalyses addition of water across the double bond."
+                    if formula_text=="H₂O / H₂SO₄" else "Provides acidic conditions for the indicated transformation."),
            "H⁺":"Provides the acidic medium for proton transfer.",
            "Mg":"Inserts into the carbon–halogen bond to form the organomagnesium intermediate.",
            "H₂O":"Proton donor during aqueous workup." if "workup" in condition.lower() else "Aqueous reaction component.",
@@ -932,6 +951,65 @@ def grouped_forward(data,groups,history=None):
     return dict(stages=stages[:-1],outcomes=stages[-1:],message="Final product after the selected sequence." if len(groups)>1 else None)
 
 
+def reagent_roles(selected):
+    """Resolve a complete operation before testing substrate-specific SMARTS.
+
+    Keep aliases local to the reaction family. In particular, water alone
+    cannot supply acid, and ethanol changes the role of an alkali.
+    """
+    roles=set()
+    partner=None
+    if len(selected)==1:
+        roles.update(COMPONENTS[next(iter(selected))][1:])
+    else:
+        roles.update(key for key,parts in simultaneous_sets().items() if parts==selected)
+
+    alkali=selected & {"KOH","NaOH","OH⁻"}
+    if len(alkali)==1:
+        rest=selected-alkali
+        if rest in (set(),{"H₂O"},{"H₂O","Δ"},{"H₂O","reflux"}):
+            roles.update(("hydroxide","saponification","carboxylate"))
+        if rest=={"H₂O"}:
+            roles.update(("aldol-addition","aldol-acetone"))
+        if rest in ({"C₂H₅OH"},{"C₂H₅OH","Δ"},{"C₂H₅OH","reflux"}):
+            roles.add("ethanolic-base" if "KOH" in selected else "ethanolic-naoh")
+        if rest=={"KMnO₄","H₂O"}:
+            roles.add("alkene-diol")
+        if rest=={"I₂"}:
+            roles.add("haloform")
+
+    acid=selected & {"H⁺","H₃O⁺","H₂SO₄","HCl"}
+    if len(acid)==1:
+        rest=selected-acid
+        if "H₂O" in rest or "H₃O⁺" in acid:
+            aqueous=rest-{"H₂O"}
+            if aqueous in (set(),{"Δ"},{"reflux"}):
+                roles.update(("acidify","nitrile-hydrolysis","aryl-nitrile-hydrolysis","cyanoacid-hydrolysis"))
+                if "HCl" not in acid:
+                    roles.add("acid-hydration")
+                if aqueous:
+                    roles.update(("amide-hydrolysis","acid-ester-hydrolysis"))
+        if "HCl" not in acid and rest in ({"K₂Cr₂O₇"},{"K₂Cr₂O₇","reflux"}):
+            roles.update(("dichromate-reflux" if "reflux" in rest else "dichromate-alcohol",
+                          "dichromate-aldehyde"))
+        if acid=={"H₂SO₄"} and not rest:
+            roles.add("esterification")
+
+    for formula,smiles in (("CH₃OH","CO"),("C₂H₅OH","CCO")):
+        if selected=={formula}:
+            roles.add("acyl-alcohol")
+            partner=smiles
+        elif selected in ({formula,"H⁺"},{formula,"H₂SO₄"}):
+            roles={"esterification"}
+            partner=smiles
+    for ion,(_,_,ids) in ION_VARIANTS.items():
+        if ion in selected:
+            for key in roles.intersection(ids):
+                roles.remove(key)
+                roles.add(key+"-"+ion)
+    return roles,partner
+
+
 def apply_conditions(data):
     conditions=data["conditions"]
     if not isinstance(conditions,list) or any(not isinstance(c,str) for c in conditions):
@@ -951,16 +1029,10 @@ def apply_conditions(data):
             selected.update(sets[condition])
         else:
             return dict(outcomes=[],message="This selection has no modeled simultaneous condition. For separate operations, choose the sequence option.")
-    outcomes={}
-    for key,parts in sets.items():
-        if parts==selected:
-            for step in forward_products(dict(data,condition=key))["outcomes"]:
-                outcomes.setdefault((step["product"],step["reagent"]),step)
-    return dict(outcomes=list(outcomes.values()),message=None if outcomes else
-                "No modeled reaction matches this mixture and starting material.")
+    return forward_products(data,selected)
 
 
-def forward_products(data):
+def forward_products(data,selected=None):
     substrate=resolve(data.get("reactant"))
     start=Chem.MolToSmiles(substrate)
     supplied=data.get("partner","").strip()
@@ -977,25 +1049,55 @@ def forward_products(data):
     matched_conditions=REAGENT_CONDITIONS.get(partner_key,set())
     condition=data.get("condition")
     allowed={group["id"] for group in CATALOG}
-    standalone=isinstance(condition,str) and condition.startswith("component:")
-    if standalone:
-        component=COMPONENTS.get(condition.removeprefix("component:"))
-        if not component:
+    if isinstance(condition,str) and condition.startswith("component:"):
+        token=condition.removeprefix("component:")
+        if token not in COMPONENTS:
             raise ValueError("Choose an individual reagent from the search results.")
-        allowed=set(component[1:])
+        selected={token}
+    # A library molecule used as the second input must not silently bring
+    # along every other ingredient in its associated catalog conditions.
+    token=PARTNER_COMPONENTS.get(partner_key)
+    if token:
+        if selected:
+            # Either field may supply the solvent or a second component.
+            # Otherwise preserve true partners for two-reactant templates.
+            if reagent_roles(selected | {token})[0]:
+                selected=selected | {token}
+                partner=partner_key=None
+        elif not condition and token=="CH₃COCl":
+            allowed={"acyl-alcohol","acyl-amine"}
+        elif not condition:
+            selected={token}
+            partner=partner_key=None
+    if selected:
+        allowed,implicit=reagent_roles(selected)
+        if implicit:
+            if partner_key and partner_key!=implicit:
+                return dict(outcomes=[],message="The supplied partner differs from the selected alcohol.")
+            partner_key=implicit
+            partner=Chem.MolFromSmiles(implicit)
+            matched_conditions=set()
     elif condition:
         if not isinstance(condition,str) or condition not in allowed:
             raise ValueError("Choose a modeled reagent condition.")
         allowed={condition}
+        if condition in ("dichromate-reflux","dichromate-alcohol"):
+            allowed.add("dichromate-aldehyde")
+        if condition=="hydroxide":
+            allowed.update(reagent_roles({"NaOH"})[0])
     elif partner is None:
         raise ValueError("Choose a reagent or enter a second molecule.")
+    # A secondary alcohol stops at a ketone even under reflux. Use the
+    # existing single oxidation animation, never the primary aldehyde stage.
+    if "dichromate-reflux" in allowed and substrate.HasSubstructMatch(Chem.MolFromSmarts("[CH;X4][OH]")):
+        allowed.add("dichromate-alcohol")
     outcomes=[]
     seen=set()
-    for key,group,rule,inputs,product in possible(substrate,partner,allowed,STANDALONE if standalone else None):
-        if partner is not None and group["id"] not in matched_conditions and (len(inputs)!=2 or
+    for key,group,rule,inputs,product in possible(substrate,partner,allowed,STANDALONE):
+        if partner is not None and (selected or group["id"] not in matched_conditions) and (len(inputs)!=2 or
                 Chem.MolToSmiles(inputs[1] if inputs[0] is substrate else inputs[0])!=partner_key):
             continue
-        pair=(key,rule.get("reagent",group["reagent"]))
+        pair=key if selected else (key,rule.get("reagent",group["reagent"]))
         if key==start or pair in seen:
             continue
         retained=data.get("retained")
@@ -1012,8 +1114,9 @@ def forward_products(data):
         outcomes.append(step)
         if len(outcomes)==12:
             return dict(outcomes=outcomes,message="Showing the first 12 modeled outcomes. Select a specific condition to narrow the results.")
-    if standalone and not outcomes:
-        return dict(outcomes=[],message=f"No standalone transformation is modeled for {component[0]} with these inputs.")
+    if selected and not outcomes:
+        names=" + ".join(COMPONENTS[token][0] for token in sorted(selected))
+        return dict(outcomes=[],message=f"No modeled transformation matches {names} with these inputs.")
     return dict(outcomes=outcomes,message=None if outcomes else "No modeled reaction matches these inputs. Other chemistry may be possible.")
 
 

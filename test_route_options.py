@@ -153,6 +153,19 @@ class RouteOptions(unittest.TestCase):
         self.assertTrue(repeat["knownMethod"])
         self.assertNotIn("recipe",repeat)
 
+    def test_hydronium_hydration(self):
+        for hydration in [["component:H₃O⁺"],["component:H₂O","component:H₂SO₄"],
+                          ["component:H₂O","component:H⁺"],["component:H₃O⁺","component:H₂O"]]:
+            result=check([["ethanolic-naoh"],hydration,["dichromate-reflux"]],target="ethanoic acid")
+            self.assertEqual(result["verdict"],"match")
+            self.assertEqual([s["product"] for s in result["stages"]],["C=C","CCO"])
+            self.assertEqual(result["stages"][1]["conditionId"],"acid-hydration")
+            self.assertEqual(len(result["stages"][1]["stages"]),3)
+        for partner in ("hydronium","H3O+","H₃O⁺"):
+            self.assertEqual(check([[]],"C=C","CCO",partners=[partner])["verdict"],"match")
+        for condition in ("component:H₂O","component:H₂SO₄"):
+            self.assertEqual(check([[condition]],"C=C","CCO")["verdict"],"unsupported")
+
     def test_bounds(self):
         for groups in [[],[[]],[["hydroxide"]]*13,[[{}]]]:
             with self.assertRaises(ValueError):
