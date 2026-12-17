@@ -194,7 +194,7 @@ class RoutePlannerTests(unittest.TestCase):
         for start,target,group,count in [
             ("CC=C","CC(Br)C","hbr",2),("CC=C","CC(O)C","acid-hydration",3),
             ("CC=O","CCO","borohydride",2),("CC=O","CCC(C)O","ethyl-grignard",2),
-            ("CCO","CC=O","dichromate-alcohol",2),("C#C","CC","hydrogen",1)]:
+            ("CCO","CC=O","dichromate-alcohol",2),("C#C","CC","hydrogen",4)]:
             with self.subTest(group=group):
                 step,=search(start,target,[group],depth=1)["steps"]
                 stages=[s["model"] for s in step.get("stages",[])] or [step["animation"]]
@@ -209,8 +209,10 @@ class RoutePlannerTests(unittest.TestCase):
                     self.assertIsNone(stages[0]["start"][water])
                     self.assertTrue(stages[-1]["start"][water])
                 if group=="hydrogen":
-                    self.assertEqual(len(stages[0]["reagentAtoms"]),4)
-                    self.assertTrue(all(stages[0]["end"][i] for i in stages[0]["reagentAtoms"]))
+                    self.assertEqual([s["productStructure"] for s in stages],["C#C","C=C","C=C","CC"])
+                    for scene in stages:
+                        self.assertEqual(sum(scene["symbols"][i]=="H" for i in scene["reagentAtoms"]),2)
+                        self.assertTrue(all(scene["end"][i] for i in scene["reagentAtoms"]))
                 if group=="dichromate-alcohol":
                     scene=stages[1]
                     oxygen=next(n["atom"] for n in scene["annotations"] if n["label"]=="Water base")

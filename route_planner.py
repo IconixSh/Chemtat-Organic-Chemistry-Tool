@@ -14,9 +14,10 @@ from molecule_builder import COMMON_NAMES
 from chemistry import alkene_preferences, elimination_products, has_benzene_ring, library_donor
 from web_predict import drawing, resolve_structure
 from patent_reactions import exact as patent_example
-from grignard_animation import add_ether, water_transfer
+from grignard_animation import add_ether, carbonyl_approach, water_transfer
 from standalone_reactions import STANDALONE
-from named_mechanisms import named_stages
+from named_mechanisms import named_stages, transfer_path
+from synthesis_mechanisms import mechanism
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_motion import attach_motion
 from route_animation import added_reagent, describe_changes, leaving_groups
@@ -842,29 +843,39 @@ def synthesis_stages(step,inputs):
     """Only reuse fixed scenes for the exact molecules in the example."""
     condition=step["conditionId"]
     pair=step["reactant"],step["product"]
-    if condition=="formaldehyde-addition" and pair==(Chem.CanonSmiles("CC[Mg]Br"),"CCCO"):
+    if condition=="formaldehyde-addition":
         # Follow magnesium, ether ligands and the workup proton across both stages.
         current=step["reactant"]
         phases=[]
         for token,label in (("HCHO","Carbonyl addition"),("H₂O","Proton transfer")):
-            part,=forward_products(dict(reactant=current,condition="component:"+token))["outcomes"]
+            outcomes=forward_products(dict(reactant=current,condition="component:"+token))["outcomes"]
+            if len(outcomes)!=1:
+                return None
+            part=outcomes[0]
             model=part["animation"]
-            phases.append(dict(label=label,reagent=part["reagent"],action=model["action"],model=model))
+            phases.extend(part.get("stages") or [dict(label=label,reagent=part["reagent"],action=model["action"],model=model)])
             current=part["product"]
         return phases if current==step["product"] else None
     phases=None
-    if condition=="hydroboration-oxidation" and re.fullmatch(r"C=C{2,11}",pair[0]):
-        phases=named_stages(condition,layout,chain=pair[0].replace("=",""))
-    elif condition in {"esterification","methyl-ester"}:
-        molecules=[Chem.MolToSmiles(m) for m in inputs]
-        acid=next((m.split("(")[0] for m in molecules if re.fullmatch(r"C{2,12}\(=O\)O",m)),None)
-        alkyl="C" if condition=="methyl-ester" else next((m[:-1] for m in molecules if re.fullmatch(r"C{1,12}O",m)),None)
-        if acid and alkyl:
-            phases=named_stages("methyl-ester",layout,acid=acid,alkyl=alkyl)
-    elif step["worksheetTopics"] or (condition=="diazo-h" and pair==("N#[N+]c1ccccc1","c1ccccc1")):
+    if step["worksheetTopics"] or (condition=="diazo-h" and pair==("N#[N+]c1ccccc1","c1ccccc1")):
         phases=named_stages(condition,layout)
     if phases and phases[-1]["model"]["productStructure"]==step["product"]:
         return phases
+    if condition in ("methanal-stage","ethanal-stage","phenyl-stage","methyl-stage","ethyl-stage"):
+        return carbonyl_approach(step["animation"])
+    try:
+        phases=mechanism(condition,inputs,step["product"],layout)
+    except (ValueError,RuntimeError):
+        # A layout or sanitisation failure for an intermediate must not
+        # invalidate the planner's independently generated product.
+        step["animation"]["action"]="Net bond changes only. The intermediate structures could not be verified."
+        return None
+    if condition=="grignard-formation" and phases:
+        scene=phases[-1]["model"]
+        add_ether(scene,reagent_geometry,True)
+        scene["coproducts"].extend(scene["participants"][-2:])
+        scene["path"]=transfer_path(np.array(scene["start"]),np.array(scene["end"]),scene["before"],scene["after"])
+    return phases
 
 
 def modeled_step(previous,key,group,rule,inputs,product,name):
@@ -888,6 +899,14 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
     elif group["id"]=="oxidative-ozonolysis":
         step["stages"]=ozone_stages(inputs[0],key)
+    elif group["id"]=="dichromate-aldehyde":
+        water=Chem.MolFromSmiles("O")
+        hydrate=AllChem.ReactionFromSmarts("[CH:1]=[O:2].[OH2:3]>>[C:1]([O:2])[OH:3]")
+        diol=hydrate.RunReactants((inputs[0],water))[0][0]
+        Chem.SanitizeMol(diol)
+        step["stages"]=[dict(label="Aldehyde hydration",reagent="Water",
+                             action="Water adds across C=O, giving two hydroxyl groups on one carbon.",
+                             model=schematic((inputs[0],water),diol))]+chromate_stages(diol,key)
     elif group["id"]=="dichromate-reflux":
         step["stages"]=reflux_stages(inputs[0],key)
     elif group["id"] in ("dichromate-alcohol","named-27"):

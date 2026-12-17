@@ -140,7 +140,9 @@ function BondAnimation({step,steps,replaceStep,initialStage=0,showBackgroundLink
         </select>
       </label>:<h3>{stage.label}</h3>}
       <div className="activeProduct" aria-live="polite" aria-atomic="true">
-        {model.productStructure && model.productStructure!==reaction.product?
+        {model.productLabel && !model.productStructure?
+          <><span>At the end of this stage</span><strong>{model.productLabel}</strong></>:
+        model.productStructure && model.productStructure!==reaction.product?
           <><span>At the end of this stage</span><strong><MoleculeName structure={model.productStructure} fallback={model.productLabel||"Intermediate"}/></strong></>:
           <><span>Step {stage.number} product · {reaction.evidence??(reaction.publication?"Reported":"Predicted")}</span>
           <strong><MoleculeName structure={reaction.product} fallback={reaction.productFormula}/></strong></>}
