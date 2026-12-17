@@ -15,7 +15,7 @@ PARTNERS = { "esterification":"CCO", "acyl-alcohol":"CCO", "acyl-amine":"CN",
 def probe(group, rule):
     key=group["id"]
     partner=Chem.MolFromSmiles(PARTNERS[key]) if key in PARTNERS else None
-    for start in ([rule["substrate"]] if "substrate" in rule else PROBES):
+    for start in ([rule["probe"]] if "probe" in rule else [rule["substrate"]] if "substrate" in rule else PROBES):
         mol=Chem.MolFromSmiles(start)
         for goal,g,r,inputs,product in possible(mol,partner,{key},STANDALONE):
             if rule is r:
@@ -37,6 +37,10 @@ def validate(step):
             assert len(coords)==len(atoms) and all(len(p)==3 for p in coords)
     if "coproducts" in phases[-1]["model"]:
         assert phases[-1]["model"]["productStructure"]==step["product"]
+    if step.get("stages"):
+        final=phases[-1]["model"].get("productStructure")
+        if final:
+            assert step["product"] in final.split("."), (step["conditionId"],final,step["product"])
 
 
 if __name__=="__main__":
@@ -48,6 +52,8 @@ if __name__=="__main__":
                 "motion" if step["animation"].get("motion") else "single")
         if step:
             try:
+                if "scope" in rule:
+                    assert step.get("stages") or step["animation"].get("motion"), "Missing scaffold animation"
                 validate(step)
             except (ValueError,AssertionError) as exc:
                 print("failed",group["id"],exc)

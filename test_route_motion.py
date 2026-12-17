@@ -1,4 +1,5 @@
 import unittest
+import numpy as np
 
 from route_planner import plan
 
@@ -9,6 +10,26 @@ def scene(start, condition, index=0):
 
 
 class InlineMechanisms(unittest.TestCase):
+    def test_incoming_fragment_clearance_throughout_sn2(self):
+        for start,condition in (("CCBr","acetate-alkylation"),("CCCBr","acetate-alkylation"),
+                                ("CCBr","ethoxide"),("CCBr","nitrile-extension")):
+            with self.subTest(start=start,condition=condition):
+                model=scene(start,condition)
+                frames=np.array([frame["xyz"] for frame in model["motion"]])
+                incoming=set(model["reagentAtoms"])
+                heavy={i for i,s in enumerate(model["symbols"]) if s in ("O","C","N")}
+                for i in heavy & incoming:
+                    for j in heavy - incoming:
+                        if any({i,j}=={a,b} for a,b,_ in model["after"]):
+                            continue
+                        distances=np.linalg.norm(frames[:,i]-frames[:,j],axis=1)
+                        self.assertGreater(distances.min(),1.9,(i,j))
+                # The incoming group turns as a unit, retaining its internal geometry.
+                for a,b,_ in model["before"]:
+                    if a in incoming and b in incoming:
+                        lengths=np.linalg.norm(frames[:,a]-frames[:,b],axis=1)
+                        self.assertLess(np.ptp(lengths),.004)
+
     def test_charge_transfer(self):
         frames=scene("CCBr","hydroxide")["motion"]
         self.assertEqual(sorted(frames[50]["partialCharges"].values()),["δ−","δ−"])

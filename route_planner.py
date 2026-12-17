@@ -18,6 +18,7 @@ from grignard_animation import add_ether, carbonyl_approach, water_transfer
 from standalone_reactions import STANDALONE
 from named_mechanisms import named_stages, transfer_path
 from synthesis_mechanisms import mechanism
+from substrate_scope import extensions, eligible
 from worksheet_mechanisms import STAGES, worksheet_stages
 from route_motion import attach_motion
 from route_animation import added_reagent, describe_changes, leaving_groups
@@ -58,6 +59,7 @@ def priority(group_id):
 
 RULES = [(group, rule, AllChem.ReactionFromSmarts(rule["smarts"]))
          for group in sorted(CATALOG,key=lambda g:priority(g["id"])) for rule in group["rules"]]
+RULES.extend(extensions(CATALOG))
 
 # Reuse the active ion's reaction and mechanism, retaining the submitted
 # salt on the arrow and in saved methods without adding duplicate routes.
@@ -452,6 +454,7 @@ def alcohol_oxidation_stages(substrate,goal,group):
 
 def possible(mol, partner, enabled, extra=None):
     heteroatoms=[a.GetAtomicNum() for a in mol.GetAtoms() if a.GetAtomicNum()!=6]
+    smiles=Chem.MolToSmiles(mol)
     for group,rule,rxn in (extra or [])+RULES:
         if group["id"] not in enabled: continue
         if group.get("saturatedAlkanol") and (heteroatoms!=[8] or any(b.GetBondType()!=Chem.BondType.SINGLE for b in mol.GetBonds())): continue
@@ -464,7 +467,8 @@ def possible(mol, partner, enabled, extra=None):
                 continue
             if [b.GetBondType() for b in mol.GetBonds() if b.GetBondType()!=Chem.BondType.SINGLE]!=[Chem.BondType.DOUBLE]:
                 continue
-        if rule.get("substrate") and Chem.MolToSmiles(mol)!=rule["substrate"]: continue
+        if rule.get("substrate") and smiles!=rule["substrate"]: continue
+        if "scope" in rule and not eligible(rule,smiles): continue
         if rule.get("symmetric"):
             double=next(b for b in mol.GetBonds() if b.GetBondType()==Chem.BondType.DOUBLE)
             ranks=Chem.CanonicalRankAtoms(mol,breakTies=False)
@@ -895,7 +899,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         step["stages"]=carbonyl_stages(group["id"],inputs,product,schematic,align_intermediate)
     elif group["id"]=="alkyl-ammonia":
         step["stages"]=ammonia_stages(inputs,product,schematic,align_intermediate)
-    elif group["id"] in STAGES:
+    elif group["id"] in STAGES and not ("scope" in rule and group["id"] in ("named-11b","named-71")):
         step["stages"]=worksheet_stages(group["id"],inputs[0],key,schematic,align_intermediate,leaving_groups)
     elif group["id"]=="oxidative-ozonolysis":
         step["stages"]=ozone_stages(inputs[0],key)
@@ -907,7 +911,7 @@ def modeled_step(previous,key,group,rule,inputs,product,name):
         step["stages"]=[dict(label="Aldehyde hydration",reagent="Water",
                              action="Water adds across C=O, giving two hydroxyl groups on one carbon.",
                              model=schematic((inputs[0],water),diol))]+chromate_stages(diol,key)
-    elif group["id"]=="dichromate-reflux":
+    elif group["id"]=="dichromate-reflux" or (group["id"]=="named-27" and inputs[0].HasSubstructMatch(Chem.MolFromSmarts("[CH2][OH]"))):
         step["stages"]=reflux_stages(inputs[0],key)
     elif group["id"] in ("dichromate-alcohol","named-27"):
         step["stages"]=chromate_stages(inputs[0],key,group["id"]=="named-27")

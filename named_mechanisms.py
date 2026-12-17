@@ -158,9 +158,12 @@ def carry_orientation(previous,scene):
     scene["path"]=[orient(points) for points in scene["path"]]
 
 
-def named_stages(key,layout,*,chain="CCC",acid="CC",alkyl="C"):
+def named_stages(key,layout,*,chain="CCC",acid="CC",alkyl="C",collect=None):
     stages=[]
     def add(title,reagent,explanation,before,after,electrons=0,**order):
+        if collect is not None:
+            collect.append((title,reagent,explanation,before,after,dict(order,electrons=electrons)))
+            return
         try:
             scene=make_scene(before,after,order,layout,electrons)
             if stages:

@@ -16,7 +16,7 @@ STAGES={
         ("Acidification","Phenoxide accepts a proton from hydronium to give phenol and water.",
          "[O-:1]>>[OH;+0:1]",None)],
     "named-11a":[alcohol_protonation,("Elimination","The base removes a β-hydrogen as the C–O bond breaks and the π bond forms. Water departs in the same step.",
-                    "[CH3:1][CH2:2][OH2+]>>[CH2:1]=[CH2:2]",None)],
+                    "[C;X4;H2,H3:1][CH2:2][OH2+]>>[C:1]=[CH2:2]",None)],
     "named-11b":[alcohol_protonation,("Attack by ethanol","A second ethanol attacks the primary carbon and displaces water, producing protonated diethyl ether.",
                     "[CH2:1][OH2+].[OH:2][CH2:3]>>[CH2:1][OH+:2][CH2:3]","CCO"),deprotonation("[OH+:1]>>[O;H0;+0:1]")],
     "named-55":[("Ionization","Bromide departs with the bonding electron pair, leaving a tertiary carbocation.",

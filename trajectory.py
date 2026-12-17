@@ -57,6 +57,94 @@ class Trajectory:
         self.free_neighbors = [i for i in self.neighbors(self.center) if i != leaving]
         self.crowding = sum(atoms[i]=="C" for i in self.free_neighbors)
         self.radii = np.array([Chem.GetPeriodicTable().GetRvdw(a) for a in self.atoms])
+        self.contact_length = (Chem.GetPeriodicTable().GetRcovalent("C") +
+                               Chem.GetPeriodicTable().GetRcovalent(self.atoms[self.donor]))
+        if not self.sn1:
+            self.clear_backside(substrate)
+        adjacent = [j if i==donor else i for i,j in links if donor in (i,j)]
+        self.oriented = len(adjacent)==1 and incoming[donor] in ("O","S","C")
+        if self.oriented:
+            self.orient_donor(nuc, donor, adjacent[0])
+
+    def clear_backside(self, substrate):
+        """Select a staggered conformer when a flexible chain folds into the attack path."""
+        for root in self.free_neighbors:
+            if self.atoms[root]!="C":
+                continue
+            bond=substrate.GetBondBetweenAtoms(self.center,root)
+            if bond.IsInRing() or bond.GetBondType()!=Chem.BondType.SINGLE:
+                continue
+            moving=branch(self.bonds,root,self.center)
+            moving.remove(root)
+            if not any(self.atoms[i]!="H" for i in moving):
+                continue
+            fixed=[i for i in range(self.offset) if i not in moving and i not in (root,self.center)]
+            origin=self.points[root]
+            axis=unit(origin-self.points[self.center])
+            rel=self.points[moving]-origin
+            parallel=np.outer(rel @ axis,axis)
+            path=[]
+            for t in (0.,.5,.75,1.):
+                pts,direction,addition,*_=self.geometry(t)
+                path.append(pts[self.target]+direction*(5*(1-addition)+self.contact_length*addition))
+            obstacles=np.vstack((self.points[fixed],path))
+            limits=self.radii[moving,None]+np.r_[self.radii[fixed],np.full(len(path),self.radii[self.donor])]
+            def penalty(points):
+                distance=np.linalg.norm(points[:,None]-obstacles,axis=2)
+                return np.square(np.maximum(0,.85*limits-distance)).sum()
+            original=self.points[moving]
+            if penalty(original)<.01:
+                continue
+            alternatives=[original]+[origin+parallel-.5*(rel-parallel)+sign*np.sqrt(.75)*np.cross(axis,rel)
+                                     for sign in (-1,1)]
+            self.points[moving]=min(alternatives,key=penalty)
+
+    def orient_donor(self, nuc, donor, neighbor):
+        """Choose one rigid orientation for the whole approach, preserving the attack axis."""
+        geometry = [self.geometry(t) for t in (0., .5, .75, 1.)]
+        approach = geometry[-1][1]
+        bond = unit(self.incoming[neighbor])
+        # Carboxylate: keep the new C-O bond in the acyl plane. Try both
+        # planar rotamers. For other donors sample rotation about the old bond.
+        atom = nuc.GetAtomWithIdx(donor)
+        carbonyl = None
+        if neighbor < nuc.GetNumAtoms():  # The model also contains explicit hydrogens.
+            adjacent = nuc.GetAtomWithIdx(neighbor)
+            carbonyl = next((b.GetOtherAtomIdx(neighbor) for b in adjacent.GetBonds()
+                             if b.GetBondTypeAsDouble()==2 and b.GetOtherAtomIdx(neighbor)!=donor
+                             and b.GetOtherAtom(adjacent).GetSymbol()=="O"),None)
+        angle = 117 if carbonyl is not None else 109.5
+        if atom.GetHybridization()==Chem.HybridizationType.SP:
+            angle = 180
+        ref = self.incoming[carbonyl] if carbonyl is not None else np.eye(3)[np.argmin(abs(bond))]
+        def basis(axis, guide):
+            z = unit(np.cross(axis,guide))
+            return np.array([axis,np.cross(z,axis),z])
+        local = self.incoming @ basis(bond,ref).T
+        _,u,v = basis(approach,np.eye(3)[np.argmin(abs(approach))])
+        theta = np.deg2rad(180-angle)
+        poses = []
+        rolls = 2 if carbonyl is not None else 8
+        for phi in np.arange(18)*np.pi/9:
+            radial = np.cos(phi)*u+np.sin(phi)*v
+            axis = np.cos(theta)*approach+np.sin(theta)*radial
+            side = np.cos(theta)*radial-np.sin(theta)*approach
+            for roll in np.arange(rolls)*2*np.pi/rolls:
+                guide = np.cos(roll)*side+np.sin(roll)*np.cross(axis,side)
+                poses.append(local @ basis(axis,guide))
+        poses = np.array(poses)
+        score = np.zeros(len(poses))
+        # Score only contacts between the fragments. The new bond and its
+        # immediate 1-3 contacts are constrained by the chosen bond angle.
+        radii = self.radii[self.offset:,None]+self.radii[None,:self.offset]
+        radii[donor,:] = 0
+        radii[neighbor,self.target] = 0
+        for pts,direction,addition,*_ in geometry:
+            center = pts[self.target]+direction*(5*(1-addition)+self.contact_length*addition)
+            for i,p in enumerate(pts):
+                distances = np.linalg.norm(poses+(center-p),axis=2)
+                score += np.square(np.maximum(0,radii[:,i]-distances)).sum(axis=1)
+        self.incoming = poses[score.argmin()]
 
     def neighbors(self, atom):
         return [b if a==atom else a for a,b in self.bonds if atom in (a,b)]
@@ -122,7 +210,7 @@ class Trajectory:
                                title="Carbocation formed" if frame == 30 else "Rearranged carbocation", text=text))
         return points
 
-    def frame(self, t):
+    def geometry(self, t):
         pts = self.points.copy()
         c, lg, target = self.center, self.leaving, self.target
         loss = fraction(t, .05, .30) if self.sn1 else fraction(t,.12,.88)
@@ -151,13 +239,16 @@ class Trajectory:
             approach = normal if normal @ self.axis < 0 else -normal
         if self.sn1:
             pts[target] += .35*addition*approach
+        return pts,approach,addition,loss,move
+
+    def frame(self, t):
+        pts,approach,addition,loss,move = self.geometry(t)
+        c, lg, target = self.center, self.leaving, self.target
         incoming = self.incoming.copy()
-        if incoming.mean(axis=0) @ approach < 0:
+        if not self.oriented and incoming.mean(axis=0) @ approach < 0:
             axis = unit(np.cross(approach, np.eye(3)[np.argmin(abs(approach))]))
             incoming = 2*np.outer(incoming @ axis, axis)-incoming
-        end_distance = (Chem.GetPeriodicTable().GetRcovalent("C") +
-                        Chem.GetPeriodicTable().GetRcovalent(self.atoms[self.donor]))
-        incoming += pts[target] + approach*(5*(1-addition)+end_distance*addition)
+        incoming += pts[target] + approach*(5*(1-addition)+self.contact_length*addition)
         bonds = list(self.links)
         partial = []
         def changing(i,j,order):
